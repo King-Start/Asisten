@@ -1,0 +1,95 @@
+# agentku
+
+Klon clean-room dari **zerotap agent v3.1.0** — aplikasi pendamping yang memberi
+kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
+lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
+dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
+
+## Status pengerjaan (milestone 2 — belum dikompilasi/diuji di perangkat)
+
+Sudah ditulis:
+
+- `MainActivity` (S01) dan `SettingsActivity` (S04 server MCP, S05 kedalaman baca layar)
+- `AgentAccessibilityService`, `ScreenReader` (teks + JSON), `DeviceControl`, `AgentActions`
+- `mcp/McpServer` (HTTP + JSON-RPC 2.0, bearer token), `mcp/McpTools`, `mcp/McpConfig`
+- `service/McpForegroundService` (foreground, tipe connectedDevice)
+- Tool MCP: `get_device_status`, `get_screen_state`, `tap`, `long_press`, `swipe`,
+  `click_text`, `type_text`, `press`, `scroll`, `launch_app`, `list_apps`
+
+Yang belum (milestone 3): kontrol perangkat (kecerahan/timeout/DND/rotasi),
+kemampuan opsional kontak/SMS/telpon, branding final (placeholder "agentku").
+
+## Mencoba server MCP
+
+1. Aktifkan layanan aksesibilitas, lalu buka **Pengaturan** → nyalakan **server**.
+2. Salin alamat dan token dari layar Pengaturan.
+3. Uji dari Termux (perangkat yang sama) atau PC di Wi-Fi yang sama:
+
+```bash
+curl -s http://<IP>:8485/mcp \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Klien MCP (contoh Claude Code):
+`claude mcp add --transport http agentku http://<IP>:8485/mcp --header "Authorization: Bearer <TOKEN>"`
+
+## Build lewat GitHub Actions
+
+Push folder ini ke GitHub (`.github/workflows/build.yml` harus ada di akar repo).
+Workflow menghasilkan artifact `agentku-debug-apk`.
+
+## Cara build
+
+**Cara paling mudah — Android Studio (PC/laptop):**
+1. Buka folder ini dengan Android Studio (Versi Ladybug atau lebih baru).
+2. Tunggu sinkronisasi Gradle (unduh otomatis; gunakan mirror jika jaringan lambat).
+3. Jalankan ke perangkat atau pilih *Build → Build APK(s)*.
+
+**Cara CLI:**
+```bash
+# butuh: JDK 17, Android SDK (platforms;android-35, build-tools;35.0.0), Gradle 8.11.1
+echo "sdk.dir=/path/ke/android-sdk" > local.properties
+gradle assembleDebug
+# hasil: app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Konfigurasi di ponsel setelah terpasang
+
+1. Buka aplikasi → tombol **Aktifkan layanan aksesibilitas**.
+2. Di pengaturan aksesibilitas, nyalakan **agentku — kontrol perangkat**.
+3. Android 13+: jika sakelar terkunci, buka *Info aplikasi → menu ⋮ →
+   Izinkan pengaturan terbatas*, lalu coba lagi.
+4. Kembali ke aplikasi: status harus **Aktif**, lalu coba *Baca layar sekarang*.
+
+## Struktur
+
+```
+app/src/main/java/com/agentku/app/
+  MainActivity.kt                 UI beranda (Compose, layar S01)
+  SettingsActivity.kt             pengaturan server MCP + kedalaman baca layar
+  service/AgentAccessibilityService.kt
+  service/McpForegroundService.kt foreground service untuk server
+  mcp/                            McpServer, McpTools, McpConfig, NetUtil
+  core/AgentActions.kt            klik teks, ketik, scroll, buka app
+  core/ScreenReader.kt            pembaca hierarki UI
+  core/DeviceControl.kt           injeksi gestur
+  core/AgentState.kt              status global (StateFlow)
+  ui/theme/                       tema dari design tokens
+app/src/main/res/                 manifest, config aksesibilitas, ikon
+```
+
+## Dokumen pendamping (folder ../replica)
+
+- `recon.md` — peta layar/alur/komponen/data model aplikasi asli
+- `features.csv` — matriks fitur (must/should/could/skip)
+- `architecture.md` — stack, skema data, daftar tool MCP, urutan build
+- `design/tokens.json` + `design/components.md` — design tokens & spesifikasi komponen
+- `build-log.md` — catatan progres
+
+## Lisensi
+
+Proyek belajar pribadi, dibuat dengan metode clean-room (fitur & alur ditiru,
+kode ditulis ulang). Tidak berafiliasi dengan zerotap/INSCODE.
+# Asisten
+# Asisten
