@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">agentku</string>
+    <string name="accessibility_service_label">agentku — kontrol perangkat</string>
+    <string name="accessibility_service_description">Membaca isi layar dan menjalankan tindakan (tap, geser, ketik, navigasi) atas permintaan agen. Tidak membaca layar tanpa perintah.</string>
+</resources>

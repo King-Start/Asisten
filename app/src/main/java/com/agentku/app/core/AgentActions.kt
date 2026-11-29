@@ -1,0 +1,246 @@
+package com.agentku.app.core
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** Hasil satu eksekusi tool: teks untuk agen + penanda error. */
+class ToolOutput(val text: String, val isError: Boolean = false) {
+    companion object {
+        fun ok(text: String) = ToolOutput(text, false)
+        fun error(text: String) = ToolOutput(text, true)
+    }
+}
+
+/**
+ * Operasi perangkat tingkat tinggi. Semua fungsi sinkron dan aman dipanggil dari
+ * thread server (bukan main thread).
+ */
+object AgentActions {
+
+    private const val LONG_PRESS_DEFAULT_MS = 900L
+
+    // ---------- status ----------
+
+    fun deviceStatus(context: Context, service: AccessibilityService?): JSONObject {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val dm = context.resources.displayMetrics
+        val active = service != null
+        val screenOn = pm.isInteractive
+        val unlocked = !km.isKeyguardLocked
+        val foreground = service?.rootInActiveWindow?.packageName?.toString()
+
+        val json = JSONObject()
+        json.put("ready", active && screenOn && unlocked)
+        json.put("service_active", active)
+        json.put("screen_on", screenOn)
+        json.put("unlocked", unlocked)
+        json.put("foreground_package", foreground ?: JSONObject.NULL)
+        json.put("screen", JSONObject().put("width", dm.widthPixels).put("height", dm.heightPixels))
+        json.put("android_sdk", Build.VERSION.SDK_INT)
+        val hint = when {
+            !active -> "Layanan aksesibilitas belum aktif. Minta pengguna mengaktifkannya di aplikasi agentku."
+            !screenOn -> "Layar mati. Minta pengguna menyalakan layar."
+            !unlocked -> "Perangkat terkunci. Minta pengguna membuka kunci layar."
+            else -> null
+        }
+        if (hint != null) json.put("hint", hint)
+        return json
+    }
+
+    // ---------- gestur ----------
+
+    fun tap(s: AccessibilityService, x: Int, y: Int): ToolOutput {
+        outOfScreen(s, x to y)?.let { return it }
+        return if (DeviceControl.tap(s, x, y)) ToolOutput.ok("tap di $x,$y")
+        else ToolOutput.error("tap di $x,$y gagal atau dibatalkan sistem")
+    }
+
+    fun longPress(s: AccessibilityService, x: Int, y: Int, durationMs: Long?): ToolOutput {
+        outOfScreen(s, x to y)?.let { return it }
+        val d = durationMs ?: LONG_PRESS_DEFAULT_MS
+        return if (DeviceControl.longPress(s, x, y, d)) ToolOutput.ok("tekan lama di $x,$y (${d}ms)")
+        else ToolOutput.error("tekan lama di $x,$y gagal atau dibatalkan sistem")
+    }
+
+    fun swipe(
+        s: AccessibilityService,
+        x1: Int, y1: Int, x2: Int, y2: Int,
+        durationMs: Long
+    ): ToolOutput {
+        outOfScreen(s, x1 to y1, x2 to y2)?.let { return it }
+        return if (DeviceControl.swipe(s, x1, y1, x2, y2, durationMs))
+            ToolOutput.ok("swipe $x1,$y1 -> $x2,$y2")
+        else ToolOutput.error("swipe gagal atau dibatalkan sistem")
+    }
+
+    private fun outOfScreen(s: AccessibilityService, vararg points: Pair<Int, Int>): ToolOutput? {
+        val dm = s.resources.displayMetrics
+        for ((x, y) in points) {
+            if (x < 0 || y < 0 || x >= dm.widthPixels || y >= dm.heightPixels) {
+                return ToolOutput.error(
+                    "koordinat ($x,$y) di luar layar (${dm.widthPixels}x${dm.heightPixels})"
+                )
+            }
+        }
+        return null
+    }
+
+    // ---------- navigasi ----------
+
+    fun press(s: AccessibilityService, key: String): ToolOutput {
+        val action = when (key.trim().lowercase(Locale.ROOT)) {
+            "back" -> AccessibilityService.GLOBAL_ACTION_BACK
+            "home" -> AccessibilityService.GLOBAL_ACTION_HOME
+            "recents" -> AccessibilityService.GLOBAL_ACTION_RECENTS
+            else -> return ToolOutput.error("tombol tidak dikenal: \"$key\" (pakai back, home, atau recents)")
+        }
+        return if (DeviceControl.press(s, action)) ToolOutput.ok("tombol $key ditekan")
+        else ToolOutput.error("sistem menolak tombol $key")
+    }
+
+    // ---------- aksi berbasis elemen (dicari ulang saat eksekusi) ----------
+
+    fun clickText(s: AccessibilityService, text: String, index: Int, exact: Boolean): ToolOutput {
+        val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        try {
+            val matches = root.findAccessibilityNodeInfosByText(text)
+                .filter { it.isVisibleToUser }
+                .filter {
+                    !exact ||
+                        it.text?.toString().equals(text, ignoreCase = true) ||
+                        it.contentDescription?.toString().equals(text, ignoreCase = true)
+                }
+            if (matches.isEmpty()) return ToolOutput.error("tidak ada elemen terlihat dengan teks \"$text\"")
+            if (index !in matches.indices) {
+                return ToolOutput.error("index $index di luar jangkauan (${matches.size} elemen cocok)")
+            }
+            val target = matches[index]
+
+            var node: AccessibilityNodeInfo? = target
+            var hops = 0
+            while (node != null && !node.isClickable && hops < 8) {
+                node = node.parent
+                hops++
+            }
+            if (node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return ToolOutput.ok("klik \"$text\" (${matches.size} cocok, index $index)")
+            }
+            // cadangan: tap di tengah elemen
+            val r = Rect()
+            target.getBoundsInScreen(r)
+            return tap(s, r.centerX(), r.centerY())
+        } finally {
+            root.recycle()
+        }
+    }
+
+    fun typeText(s: AccessibilityService, text: String, append: Boolean): ToolOutput {
+        val focus = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return ToolOutput.error(
+                "tidak ada kolom input yang terfokus. Tap kolom input dulu, lalu ulangi type_text."
+            )
+        try {
+            if (!focus.isEditable) return ToolOutput.error("elemen terfokus bukan kolom input yang bisa diedit")
+            if (append && focus.isPassword) {
+                return ToolOutput.error("append tidak didukung di kolom sandi; pakai append=false")
+            }
+            val current = if (focus.isShowingHintText) "" else focus.text?.toString().orEmpty()
+            val newText = if (append) current + text else text
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
+            }
+            return if (focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                ToolOutput.ok("teks diketik (${text.length} karakter${if (append) ", ditambahkan" else ""})")
+            } else {
+                ToolOutput.error("aplikasi menolak input teks pada kolom ini")
+            }
+        } finally {
+            focus.recycle()
+        }
+    }
+
+    fun scroll(s: AccessibilityService, forward: Boolean): ToolOutput {
+        val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        try {
+            var best: AccessibilityNodeInfo? = null
+            var bestArea = -1L
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.addLast(root)
+            var visited = 0
+            val r = Rect()
+            while (stack.isNotEmpty() && visited < 2000) {
+                val n = stack.removeLast()
+                visited++
+                if (n.isScrollable && n.isVisibleToUser) {
+                    n.getBoundsInScreen(r)
+                    val area = r.width().toLong() * r.height().toLong()
+                    if (area > bestArea) {
+                        bestArea = area
+                        best = n
+                    }
+                }
+                for (i in 0 until n.childCount) {
+                    n.getChild(i)?.let { stack.addLast(it) }
+                }
+            }
+            val target = best ?: return ToolOutput.error("tidak ada elemen yang bisa di-scroll di layar")
+            val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            return if (target.performAction(action)) {
+                ToolOutput.ok(if (forward) "scroll maju" else "scroll mundur")
+            } else {
+                ToolOutput.error("tidak bisa scroll lagi ke arah itu (mungkin sudah di ujung)")
+            }
+        } finally {
+            root.recycle()
+        }
+    }
+
+    // ---------- aplikasi ----------
+
+    fun launchApp(s: AccessibilityService, packageName: String): ToolOutput {
+        val intent = s.packageManager.getLaunchIntentForPackage(packageName)
+            ?: return ToolOutput.error(
+                "aplikasi \"$packageName\" tidak ditemukan atau tidak punya activity peluncur (coba list_apps)"
+            )
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return try {
+            s.startActivity(intent)
+            ToolOutput.ok("membuka $packageName")
+        } catch (e: Exception) {
+            ToolOutput.error("gagal membuka $packageName: ${e.message}")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun listApps(pm: PackageManager, query: String?, limit: Int = 100): ToolOutput {
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val q = query?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val items = pm.queryIntentActivities(main, 0)
+            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+            .distinctBy { it.second }
+            .filter { q.isEmpty() || it.first.lowercase(Locale.ROOT).contains(q) || it.second.lowercase(Locale.ROOT).contains(q) }
+            .sortedBy { it.first.lowercase(Locale.ROOT) }
+        val arr = JSONArray()
+        items.take(limit).forEach { (label, pkg) ->
+            arr.put(JSONObject().put("label", label).put("package", pkg))
+        }
+        val result = JSONObject()
+            .put("count", items.size)
+            .put("returned", arr.length())
+            .put("apps", arr)
+        return ToolOutput.ok(result.toString())
+    }
+}
