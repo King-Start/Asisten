@@ -128,11 +128,17 @@ object AgentActions {
 
     // ---------- aksi berbasis elemen (dicari ulang saat eksekusi) ----------
 
-    fun clickText(s: AccessibilityService, text: String, index: Int, exact: Boolean): ToolOutput {
+    fun clickText(
+        s: AccessibilityService,
+        text: String,
+        index: Int,
+        exact: Boolean,
+        skipEditable: Boolean = false
+    ): ToolOutput {
         val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
         try {
             val matches = root.findAccessibilityNodeInfosByText(text)
-                .filter { it.isVisibleToUser }
+                .filter { it.isVisibleToUser && (!skipEditable || !it.isEditable) }
                 .filter {
                     !exact ||
                         it.text?.toString().equals(text, ignoreCase = true) ||
@@ -159,6 +165,61 @@ object AgentActions {
             return tap(s, r.centerX(), r.centerY())
         } finally {
             root.recycle()
+        }
+    }
+
+    /** Beberapa kemungkinan teks dipisah "|"; yang pertama berhasil dipakai. */
+    fun clickTextAny(
+        s: AccessibilityService,
+        alternatives: String,
+        index: Int,
+        exact: Boolean,
+        skipEditable: Boolean
+    ): ToolOutput {
+        val options = alternatives.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+        if (options.isEmpty()) return ToolOutput.error("teks yang diklik kosong")
+        for (o in options) {
+            val r = clickText(s, o, index, exact, skipEditable)
+            if (!r.isError) return r
+        }
+        return ToolOutput.error("tidak ada elemen terlihat untuk: ${options.joinToString(" / ")}")
+    }
+
+    private fun findFirstEditable(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 40) return null
+        if (node.isEditable && node.isVisibleToUser && node.isEnabled) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findFirstEditable(child, depth + 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    /** Mengklik kolom input pertama yang terlihat supaya siap diketik. */
+    fun focusInput(s: AccessibilityService): ToolOutput {
+        val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        try {
+            val target = findFirstEditable(root, 0)
+                ?: return ToolOutput.error("tidak ada kolom input yang terlihat")
+            val clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val focused = target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            Thread.sleep(400)
+            return if (clicked || focused) ToolOutput.ok("kolom input difokuskan")
+            else ToolOutput.error("aplikasi menolak fokus ke kolom input")
+        } finally {
+            root.recycle()
+        }
+    }
+
+    fun pasteText(s: AccessibilityService): ToolOutput {
+        val focus = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return ToolOutput.error("tidak ada kolom input yang terfokus")
+        try {
+            return if (focus.performAction(AccessibilityNodeInfo.ACTION_PASTE)) ToolOutput.ok("clipboard ditempel")
+            else ToolOutput.error("aplikasi menolak aksi tempel")
+        } finally {
+            focus.recycle()
         }
     }
 

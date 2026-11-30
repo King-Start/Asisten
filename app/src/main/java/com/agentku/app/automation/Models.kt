@@ -31,7 +31,10 @@ data class Automation(
     val daysMask: Int,
     val steps: List<Step>,
     val lastRunAt: Long = 0L,
-    val lastStatus: String = ""
+    val lastStatus: String = "",
+    /** "message", "post", atau "custom". Template message/post bisa dibuka lagi lewat config. */
+    val kind: String = "custom",
+    val config: Map<String, String> = emptyMap()
 ) {
     fun toJson(): JSONObject {
         val arr = JSONArray()
@@ -46,6 +49,8 @@ data class Automation(
             .put("steps", arr)
             .put("lastRunAt", lastRunAt)
             .put("lastStatus", lastStatus)
+            .put("kind", kind)
+            .put("config", JSONObject(config))
     }
 
     companion object {
@@ -61,7 +66,13 @@ data class Automation(
                 daysMask = o.optInt("days", 0),
                 steps = steps,
                 lastRunAt = o.optLong("lastRunAt", 0L),
-                lastStatus = o.optString("lastStatus", "")
+                lastStatus = o.optString("lastStatus", ""),
+                kind = o.optString("kind", "custom"),
+                config = o.optJSONObject("config")?.let { c ->
+                    val m = LinkedHashMap<String, String>()
+                    c.keys().forEach { k -> m[k] = c.optString(k) }
+                    m
+                } ?: emptyMap()
             )
         }
     }

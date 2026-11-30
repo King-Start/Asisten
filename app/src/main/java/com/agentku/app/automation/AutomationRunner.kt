@@ -17,13 +17,14 @@ import com.agentku.app.R
 import com.agentku.app.core.AgentActions
 import com.agentku.app.core.AgentState
 import com.agentku.app.core.DeviceControl
+import com.agentku.app.core.DeviceSettings
 import com.agentku.app.core.ToolOutput
 import com.agentku.app.service.AgentAccessibilityService
 import java.util.concurrent.Executors
 
 /**
- * Menjalankan langkah-langkah satu otomasi. Satu otomasi pada satu waktu.
- * Menyalakan layar, membuka kunci geser (bukan PIN/pola), lalu mengeksekusi langkah berurutan.
+ * Menjalankan langkah-langkah satu tugas. Satu pekerjaan UI pada satu waktu
+ * (tugas terjadwal dan balasan UI dari auto-balas berbagi antrean yang sama).
  */
 object AutomationRunner {
 
@@ -35,6 +36,17 @@ object AutomationRunner {
         executor.execute {
             val automation = AutomationStore.get(app, id) ?: return@execute
             run(app, automation)
+        }
+    }
+
+    /** Menjalankan pekerjaan UI lain dalam antrean yang sama. */
+    fun submit(block: () -> Unit) {
+        executor.execute {
+            try {
+                block()
+            } catch (e: Exception) {
+                AgentState.addLog("pekerjaan UI gagal: ${e.message ?: e.javaClass.simpleName}")
+            }
         }
     }
 
@@ -55,7 +67,7 @@ object AutomationRunner {
             if (wl.isHeld) wl.release()
         }
         AutomationStore.recordRun(app, a.id, System.currentTimeMillis(), status)
-        AgentState.addLog("otomasi \"${a.name}\": $status")
+        AgentState.addLog("tugas \"${a.name}\": $status")
         notifyResult(app, a, status)
     }
 
@@ -66,7 +78,7 @@ object AutomationRunner {
 
         val vars = HashMap<String, String>()
         a.steps.forEachIndexed { i, step ->
-            AgentState.addLog("otomasi \"${a.name}\": langkah ${i + 1} ${step.type}")
+            AgentState.addLog("tugas \"${a.name}\": langkah ${i + 1} ${step.type}")
             val out = runStep(app, service, step, vars)
             if (out.isError) {
                 return "Gagal di langkah ${i + 1} (${StepSpecs.title(step.type)}): ${out.text}"
@@ -75,7 +87,7 @@ object AutomationRunner {
         return "Selesai"
     }
 
-    private fun waitForService(timeoutMs: Long): AgentAccessibilityService? {
+    fun waitForService(timeoutMs: Long): AgentAccessibilityService? {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < end) {
             AgentAccessibilityService.instance?.let { return it }
@@ -84,15 +96,23 @@ object AutomationRunner {
         return AgentAccessibilityService.instance
     }
 
-    /** null = siap; selain itu alasan gagal. */
-    private fun prepareDevice(app: Context, service: AgentAccessibilityService): String? {
+    /** null = siap; selain itu alasan gagal. Menyalakan layar dan membuka kunci geser. */
+    fun prepareDevice(app: Context, service: AgentAccessibilityService): String? {
         val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
         val km = app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        if (!pm.isInteractive) Thread.sleep(1200)
+        if (!pm.isInteractive) {
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "agentku:wake"
+            )
+            wl.acquire(60_000L)
+            Thread.sleep(1200)
+        }
         if (!pm.isInteractive) return "layar tidak mau menyala"
         if (km.isKeyguardLocked) {
             if (km.isDeviceSecure) {
-                return "perangkat terkunci PIN/pola/sandi; otomasi tidak bisa membuka kunci itu"
+                return "perangkat terkunci PIN/pola/sandi; tidak bisa dibuka otomatis"
             }
             val dm = app.resources.displayMetrics
             DeviceControl.swipe(
@@ -112,7 +132,7 @@ object AutomationRunner {
     private fun expand(text: String, vars: Map<String, String>): String =
         text.replace(StepSpecs.VAR_COPIED, vars["salinan"].orEmpty())
 
-    private fun retry(timeoutMs: Long, block: () -> ToolOutput): ToolOutput {
+    fun retry(timeoutMs: Long, block: () -> ToolOutput): ToolOutput {
         val end = SystemClock.uptimeMillis() + timeoutMs
         var last = block()
         while (last.isError && SystemClock.uptimeMillis() < end) {
@@ -131,27 +151,36 @@ object AutomationRunner {
         val p = step.params
         fun v(key: String) = expand(p[key].orEmpty(), vars)
         fun num(key: String, default: Long) = p[key]?.trim()?.toLongOrNull() ?: default
+        fun yes(key: String) = p[key] == "ya"
 
         return when (step.type) {
             "launch_app" -> {
                 val r = AgentActions.launchApp(s, p["package"].orEmpty())
-                if (!r.isError) {
-                    AgentActions.awaitScreenChange(s, 4000)
-                    Thread.sleep(500)
-                }
+                if (!r.isError) settle(s)
                 r
             }
+            "open_url" -> openUrl(s, v("url"), p["package"].orEmpty())
+            "share_text" -> share(s, p["package"].orEmpty(), v("text"), null, null)
+            "share_media" -> share(s, p["package"].orEmpty(), v("text"), p["uri"], p["mime"])
+            "click_text" -> {
+                val r = retry(8000) {
+                    AgentActions.clickTextAny(s, v("text"), 0, yes("exact"), yes("skip_editable"))
+                }
+                if (!r.isError) Thread.sleep(700)
+                r
+            }
+            "focus_input" -> retry(6000) { AgentActions.focusInput(s) }
+            "tap" -> AgentActions.tap(s, num("x", -1).toInt(), num("y", -1).toInt())
+            "swipe_dir" -> swipeDir(app, s, p["direction"].orEmpty())
+            "scroll" -> AgentActions.scroll(s, p["direction"] != "backward")
             "wait" -> {
                 Thread.sleep(num("seconds", 1).coerceIn(0, 600) * 1000)
                 ToolOutput.ok("menunggu selesai")
             }
             "wait_change" -> AgentActions.awaitScreenChange(s, num("seconds", 5).coerceIn(1, 60) * 1000)
-            "click_text" -> {
-                val r = retry(8000) { AgentActions.clickText(s, v("text"), 0, false) }
-                if (!r.isError) Thread.sleep(700)
-                r
-            }
+            "press" -> AgentActions.press(s, p["key"].orEmpty())
             "type_text" -> retry(4000) { AgentActions.typeText(s, v("text"), false) }
+            "paste" -> AgentActions.pasteText(s)
             "submit" -> {
                 val r = AgentActions.submitText(s)
                 if (!r.isError) Thread.sleep(700)
@@ -164,13 +193,19 @@ object AutomationRunner {
                 vars["salinan"] = text
                 ToolOutput.ok("clipboard terisi")
             }
-            "press" -> AgentActions.press(s, p["key"].orEmpty())
-            "scroll" -> AgentActions.scroll(s, p["direction"] != "backward")
-            "tap" -> AgentActions.tap(s, num("x", -1).toInt(), num("y", -1).toInt())
-            "whatsapp_send" -> whatsappSend(app, s, v("phone"), v("message"))
+            "volume" -> DeviceSettings.volumeSet(
+                app, p["stream"].orEmpty(), num("percent", 50).toInt(), null
+            )
+            "ringer" -> DeviceSettings.ringerModeSet(app, p["mode"].orEmpty())
+            "flashlight" -> DeviceSettings.flashlightSet(app, p["state"] != "off")
             "quick_tile" -> quickTile(s, v("label"))
             else -> ToolOutput.error("jenis langkah tidak dikenal: ${step.type}")
         }
+    }
+
+    private fun settle(s: AgentAccessibilityService) {
+        AgentActions.awaitScreenChange(s, 4000)
+        Thread.sleep(500)
     }
 
     private fun setClipboard(app: Context, text: String) {
@@ -199,44 +234,56 @@ object AutomationRunner {
         }
     }
 
-    private fun whatsappSend(
-        app: Context,
-        s: AccessibilityService,
-        phone: String,
-        message: String
-    ): ToolOutput {
-        val digits = phone.filter { it.isDigit() }
-        if (digits.length < 8) {
-            return ToolOutput.error("nomor tidak valid; pakai format internasional tanpa +, mis. 628123456789")
+    private fun openUrl(s: AgentAccessibilityService, url: String, pkg: String): ToolOutput {
+        if (url.isBlank()) return ToolOutput.error("tautan kosong")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (pkg.isNotBlank()) intent.setPackage(pkg)
+        return try {
+            s.startActivity(intent)
+            settle(s)
+            ToolOutput.ok("tautan dibuka")
+        } catch (e: Exception) {
+            ToolOutput.error("gagal membuka tautan: ${e.message ?: e.javaClass.simpleName}")
         }
-        val uri = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
-        var launched = false
-        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
-            if (app.packageManager.getLaunchIntentForPackage(pkg) == null) continue
-            val intent = Intent(Intent.ACTION_VIEW, uri)
-                .setPackage(pkg)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                s.startActivity(intent)
-                launched = true
-                break
-            } catch (_: Exception) {
-                // coba paket berikutnya
-            }
-        }
-        if (!launched) return ToolOutput.error("WhatsApp tidak terpasang atau tidak bisa dibuka")
+    }
 
-        if (s is AgentAccessibilityService) AgentActions.awaitScreenChange(s, 5000)
-        Thread.sleep(1500)
-        val sent = retry(10_000) {
-            val first = AgentActions.clickText(s, "Send", 0, true)
-            if (!first.isError) first else AgentActions.clickText(s, "Kirim", 0, true)
-        }
-        return if (sent.isError) {
-            ToolOutput.error("chat terbuka tetapi tombol kirim tidak ditemukan: ${sent.text}")
+    private fun share(
+        s: AgentAccessibilityService,
+        pkg: String,
+        text: String,
+        uri: String?,
+        mime: String?
+    ): ToolOutput {
+        if (pkg.isBlank()) return ToolOutput.error("aplikasi tujuan belum dipilih")
+        val intent = Intent(Intent.ACTION_SEND)
+            .setPackage(pkg)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (!uri.isNullOrBlank()) {
+            intent.type = mime?.takeIf { it.isNotBlank() } ?: "*/*"
+            intent.putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
         } else {
-            Thread.sleep(800)
-            ToolOutput.ok("pesan WhatsApp dikirim ke $digits")
+            intent.type = "text/plain"
+        }
+        if (text.isNotBlank()) intent.putExtra(Intent.EXTRA_TEXT, text)
+        return try {
+            s.startActivity(intent)
+            settle(s)
+            ToolOutput.ok("dibagikan ke $pkg")
+        } catch (e: Exception) {
+            ToolOutput.error("gagal membagikan ke $pkg (aplikasi tidak menerima jenis ini?): ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun swipeDir(app: Context, s: AccessibilityService, dir: String): ToolOutput {
+        val dm = app.resources.displayMetrics
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        return when (dir) {
+            "up" -> AgentActions.swipe(s, w / 2, (h * 0.7).toInt(), w / 2, (h * 0.3).toInt(), 350)
+            "down" -> AgentActions.swipe(s, w / 2, (h * 0.3).toInt(), w / 2, (h * 0.7).toInt(), 350)
+            "left" -> AgentActions.swipe(s, (w * 0.8).toInt(), h / 2, (w * 0.2).toInt(), h / 2, 350)
+            "right" -> AgentActions.swipe(s, (w * 0.2).toInt(), h / 2, (w * 0.8).toInt(), h / 2, 350)
+            else -> ToolOutput.error("arah tidak dikenal: $dir")
         }
     }
 
@@ -265,11 +312,11 @@ object AutomationRunner {
     private fun notifyResult(app: Context, a: Automation, status: String) {
         val nm = app.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Hasil otomasi", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_ID, "Hasil tugas", NotificationManager.IMPORTANCE_DEFAULT)
         )
         val n = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Otomasi: ${a.name}")
+            .setContentTitle("Tugas: ${a.name}")
             .setContentText(status)
             .setStyle(NotificationCompat.BigTextStyle().bigText(status))
             .setAutoCancel(true)

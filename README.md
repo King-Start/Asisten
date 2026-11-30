@@ -5,6 +5,12 @@ kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
 dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
 
+## Milestone 5 (belum dikompilasi/diuji)
+
+- Tampilan baru (gelap, kartu membulat) dan tiga menu: **Tugas terjadwal**, **Auto-balas**, **Server MCP**.
+- Tugas: Kirim pesan (ke nomor/nama chat), Posting (foto/video/teks ke aplikasi pilihan), Kustom.
+- Auto-balas tanpa AI lewat notifikasi; butuh **Akses notifikasi** untuk agentku.
+
 ## Milestone 3 & 4 (belum dikompilasi/diuji)
 
 - 22 tool MCP: tambahan `click_node`, `long_click_node` (nid dari `get_screen_state`), `submit_text`,

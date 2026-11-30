@@ -67,6 +67,20 @@
         </service>
 
         <service
+            android:name=".autoreply.AgentNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".AutoReplyActivity"
+            android:exported="false" />
+
+        <service
             android:name=".service.McpForegroundService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
