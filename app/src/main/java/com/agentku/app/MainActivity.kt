@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -179,10 +182,15 @@ private fun StatusCard(enabled: Boolean, connected: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
                 modifier = Modifier
-                    .size(14.dp)
-                    .background(tone, CircleShape)
-            )
-            Column {
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(tone.copy(alpha = 0.15f))
+                    .border(1.dp, tone.copy(alpha = 0.30f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(modifier = Modifier.size(12.dp).background(tone, CircleShape))
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = tone)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
@@ -199,6 +207,7 @@ private fun FeatureCard(emoji: String, title: String, subtitle: String, onClick:
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
+            Text("›", color = TextMuted, fontSize = 28.sp)
         }
     }
 }

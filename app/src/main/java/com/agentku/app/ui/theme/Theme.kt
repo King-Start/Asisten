@@ -8,8 +8,12 @@ import androidx.compose.ui.graphics.Color
 private val DarkColors = darkColorScheme(
     primary = Accent,
     onPrimary = OnAccent,
+    secondary = Accent2,
+    onSecondary = OnAccent,
     secondaryContainer = AccentSoft,
     onSecondaryContainer = Color(0xFFB9F6CA),
+    tertiary = Accent2,
+    onTertiary = OnAccent,
     background = Bg,
     onBackground = TextPrimary,
     surface = Surface,
