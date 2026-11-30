@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.PowerManager
 import com.agentku.app.core.AgentActions
 import com.agentku.app.core.AgentState
+import com.agentku.app.core.DeviceSettings
 import com.agentku.app.core.ScreenReader
 import com.agentku.app.core.ToolOutput
 import com.agentku.app.service.AgentAccessibilityService
@@ -39,9 +40,10 @@ class McpTools(private val context: Context, private val config: McpConfig) {
         },
         Tool(
             "get_screen_state",
-            "Read the current screen as a JSON tree (class, text, desc, id, bounds, center, " +
-                "clickable/editable/scrollable flags). Use 'center' coordinates for tap. " +
-                "Re-read after every action because the UI changes.",
+            "Read the current screen as a JSON tree (nid, class, text, desc, id, bounds, center, " +
+                "clickable/editable/scrollable flags). Prefer click_node with the nid; use 'center' " +
+                "coordinates with tap only as a fallback. nids are valid until the next get_screen_state, " +
+                "so re-read after every action because the UI changes.",
             schema("depth" to num("Max hierarchy depth, 1-500. Default: the app setting (100).")),
             false
         ) { a ->
@@ -152,6 +154,93 @@ class McpTools(private val context: Context, private val config: McpConfig) {
             schema("package_name" to str("Android package name, e.g. com.android.settings"), required = listOf("package_name")),
             true
         ) { a -> AgentActions.launchApp(requireReady(), a.reqString("package_name")) },
+        Tool(
+            "click_node",
+            "Click a UI element by its nid from the latest get_screen_state. Preferred over tap/click_text.",
+            schema("nid" to num("nid from get_screen_state"), required = listOf("nid")),
+            true
+        ) { a -> AgentActions.clickNode(requireReady(), a.reqInt("nid"), false) },
+        Tool(
+            "long_click_node",
+            "Long-click (press and hold) a UI element by its nid from the latest get_screen_state.",
+            schema("nid" to num("nid from get_screen_state"), required = listOf("nid")),
+            true
+        ) { a -> AgentActions.clickNode(requireReady(), a.reqInt("nid"), true) },
+        Tool(
+            "submit_text",
+            "Press Enter / the IME action (search, send, go) on the focused input field. Android 11+.",
+            schema(),
+            true
+        ) { _ -> AgentActions.submitText(requireReady()) },
+        Tool(
+            "await_screen_change",
+            "Wait until the screen content changes and settles, or the timeout passes. " +
+                "Use after launching an app or tapping something that loads.",
+            schema("timeout_ms" to num("Max wait in ms, 500-15000. Default 5000.")),
+            false
+        ) { a ->
+            val timeout = (a.optIntOrNull("timeout_ms") ?: 5000).coerceIn(500, 15000).toLong()
+            AgentActions.awaitScreenChange(requireReady(), timeout)
+        },
+        Tool(
+            "take_screenshot",
+            "Capture the current screen as a JPEG image. Windows that block screenshots appear black.",
+            schema(),
+            false
+        ) { _ -> AgentActions.takeScreenshot(requireReady()) },
+        Tool(
+            "volume_get",
+            "Get volume level for music, ring, notification, alarm and call streams, plus ringer mode.",
+            schema(),
+            false
+        ) { _ -> DeviceSettings.volumeGet(context) },
+        Tool(
+            "volume_set",
+            "Set the volume of a stream. Give percent (0-100) or level.",
+            schema(
+                "stream" to str("music, ring, notification, alarm or call")
+                    .put("enum", JSONArray(DeviceSettings.streamNames)),
+                "percent" to num("Volume percent 0-100"),
+                "level" to num("Raw volume level (alternative to percent)"),
+                required = listOf("stream")
+            ),
+            false
+        ) { a ->
+            DeviceSettings.volumeSet(
+                context, a.reqString("stream"), a.optIntOrNull("percent"), a.optIntOrNull("level")
+            )
+        },
+        Tool(
+            "ringer_mode_set",
+            "Set the ringer mode. 'silent' may be blocked unless Do Not Disturb access is granted.",
+            schema(
+                "mode" to str("normal, vibrate or silent")
+                    .put("enum", JSONArray(listOf("normal", "vibrate", "silent"))),
+                required = listOf("mode")
+            ),
+            false
+        ) { a -> DeviceSettings.ringerModeSet(context, a.reqString("mode")) },
+        Tool(
+            "flashlight_set",
+            "Turn the flashlight on or off.",
+            schema("on" to flag("true = on, false = off"), required = listOf("on")),
+            false
+        ) { a ->
+            if (!a.has("on")) throw ToolFailure("parameter 'on' wajib diisi")
+            DeviceSettings.flashlightSet(context, a.optBoolean("on", false))
+        },
+        Tool(
+            "wifi_status",
+            "Wi-Fi enabled/connected, whether mobile data is the active network, and internet validation.",
+            schema(),
+            false
+        ) { _ -> DeviceSettings.wifiStatus(context) },
+        Tool(
+            "bluetooth_status",
+            "Whether Bluetooth is supported and enabled.",
+            schema(),
+            false
+        ) { _ -> DeviceSettings.bluetoothStatus(context) },
         Tool(
             "list_apps",
             "List launchable apps (label + package). Optional filter by label or package.",

@@ -47,7 +47,10 @@ object ScreenReader {
         }
         try {
             val count = intArrayOf(0)
-            val nodes = build(root, 0, maxDepth, count)
+            val refs = HashMap<Int, NodeRef>()
+            val pkg = root.packageName?.toString()
+            val nodes = build(root, 0, maxDepth, count, pkg, emptyList(), refs)
+            NodeRegistry.publish(refs)
             val arr = JSONArray()
             nodes.forEach { arr.put(it) }
             out.put("package", root.packageName?.toString() ?: JSONObject.NULL)
@@ -70,19 +73,23 @@ object ScreenReader {
         node: AccessibilityNodeInfo,
         depth: Int,
         maxDepth: Int,
-        count: IntArray
+        count: IntArray,
+        pkg: String?,
+        path: List<Int>,
+        refs: MutableMap<Int, NodeRef>
     ): List<JSONObject> {
         if (count[0] >= MAX_NODES) return emptyList()
         if (!node.isVisibleToUser) return emptyList()
         val interesting = isInteresting(node)
         if (interesting) count[0]++
+        val nid = count[0]
 
         val children = ArrayList<JSONObject>()
         if (depth < maxDepth) {
             for (i in 0 until node.childCount) {
                 val child = node.getChild(i) ?: continue
                 try {
-                    children.addAll(build(child, depth + 1, maxDepth, count))
+                    children.addAll(build(child, depth + 1, maxDepth, count, pkg, path + i, refs))
                 } finally {
                     child.recycle()
                 }
@@ -92,7 +99,16 @@ object ScreenReader {
 
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
+        refs[nid] = NodeRef(
+            pkg = pkg,
+            path = path,
+            className = node.className?.toString(),
+            text = node.text?.toString(),
+            desc = node.contentDescription?.toString(),
+            bounds = Rect(bounds)
+        )
         val obj = JSONObject()
+        obj.put("nid", nid)
         obj.put("class", node.className?.toString()?.substringAfterLast('.') ?: "View")
         if (node.isPassword) {
             obj.put("text", "(kolom sandi — isi disembunyikan)")

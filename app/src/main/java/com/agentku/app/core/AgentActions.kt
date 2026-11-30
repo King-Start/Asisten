@@ -5,20 +5,36 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Base64
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
+import com.agentku.app.service.AgentAccessibilityService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
-/** Hasil satu eksekusi tool: teks untuk agen + penanda error. */
-class ToolOutput(val text: String, val isError: Boolean = false) {
+/** Hasil satu eksekusi tool: teks untuk agen + penanda error (+ gambar opsional). */
+class ToolOutput(
+    val text: String,
+    val isError: Boolean = false,
+    val imageBase64: String? = null,
+    val imageMime: String? = null
+) {
     companion object {
         fun ok(text: String) = ToolOutput(text, false)
         fun error(text: String) = ToolOutput(text, true)
+        fun image(text: String, base64: String, mime: String) = ToolOutput(text, false, base64, mime)
     }
 }
 
@@ -206,6 +222,143 @@ object AgentActions {
         } finally {
             root.recycle()
         }
+    }
+
+    // ---------- aksi berbasis nid (dari get_screen_state) ----------
+
+    private class Resolved(val node: AccessibilityNodeInfo?, val error: String?)
+
+    private fun resolveNode(s: AccessibilityService, nid: Int): Resolved {
+        val ref = NodeRegistry.get(nid) ?: return Resolved(
+            null, "nid $nid tidak dikenal. Panggil get_screen_state dulu, lalu pakai nid dari hasilnya."
+        )
+        val root = s.rootInActiveWindow ?: return Resolved(null, "tidak ada jendela aktif")
+        if (root.packageName?.toString() != ref.pkg) {
+            return Resolved(null, "aplikasi di layar sudah berganti. Panggil get_screen_state lagi.")
+        }
+        var node: AccessibilityNodeInfo = root
+        for (idx in ref.path) {
+            node = node.getChild(idx)
+                ?: return Resolved(null, "layar sudah berubah (nid $nid hilang). Panggil get_screen_state lagi.")
+        }
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        val sameClass = node.className?.toString() == ref.className
+        val sameText = node.text?.toString() == ref.text && node.contentDescription?.toString() == ref.desc
+        if (!sameClass || !(sameText || bounds == ref.bounds)) {
+            return Resolved(null, "elemen nid $nid sudah berubah. Panggil get_screen_state lagi.")
+        }
+        return Resolved(node, null)
+    }
+
+    fun clickNode(s: AccessibilityService, nid: Int, long: Boolean): ToolOutput {
+        val resolved = resolveNode(s, nid)
+        val node = resolved.node ?: return ToolOutput.error(resolved.error ?: "elemen tidak ditemukan")
+        val wanted = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        var target: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (target != null && hops < 8) {
+            val can = if (long) target.isLongClickable else target.isClickable
+            if (can) {
+                if (target.performAction(wanted)) {
+                    return ToolOutput.ok((if (long) "klik tahan" else "klik") + " elemen nid $nid")
+                }
+                break
+            }
+            target = target.parent
+            hops++
+        }
+        // cadangan: gestur di tengah elemen
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        return if (long) longPress(s, r.centerX(), r.centerY(), null) else tap(s, r.centerX(), r.centerY())
+    }
+
+    fun submitText(s: AccessibilityService): ToolOutput {
+        val focus = s.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return ToolOutput.error("tidak ada kolom input yang terfokus. Tap kolom input dulu.")
+        try {
+            if (Build.VERSION.SDK_INT < 30) return ToolOutput.error("submit_text butuh Android 11+")
+            val accepted = focus.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            return if (accepted) ToolOutput.ok("Enter/aksi IME dikirim")
+            else ToolOutput.error("aplikasi menolak aksi Enter. Cari tombol kirim/cari di layar lalu klik.")
+        } finally {
+            focus.recycle()
+        }
+    }
+
+    // ---------- menunggu & screenshot ----------
+
+    private const val QUIET_MS = 350L
+
+    fun awaitScreenChange(s: AgentAccessibilityService, timeoutMs: Long): ToolOutput {
+        val start = SystemClock.uptimeMillis()
+        val before = s.changeCount()
+        var changed = false
+        while (true) {
+            val elapsed = SystemClock.uptimeMillis() - start
+            if (elapsed >= timeoutMs) break
+            if (!changed && s.changeCount() != before) changed = true
+            if (changed && s.millisSinceLastChange() >= QUIET_MS) {
+                return ToolOutput.ok("layar berubah dan sudah stabil (${elapsed}ms)")
+            }
+            Thread.sleep(50)
+        }
+        return if (changed) ToolOutput.ok("layar berubah tetapi masih bergerak saat batas waktu habis")
+        else ToolOutput.ok("tidak ada perubahan layar dalam ${timeoutMs}ms")
+    }
+
+    private val screenshotExecutor by lazy { Executors.newSingleThreadExecutor() }
+
+    fun takeScreenshot(s: AccessibilityService): ToolOutput {
+        if (Build.VERSION.SDK_INT < 30) return ToolOutput.error("screenshot butuh Android 11+")
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<ToolOutput>()
+        s.takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            screenshotExecutor,
+            object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                    try {
+                        val hw = screenshot.hardwareBuffer
+                        val wrapped = Bitmap.wrapHardwareBuffer(hw, screenshot.colorSpace)
+                        if (wrapped == null) {
+                            hw.close()
+                            result.set(ToolOutput.error("gagal membaca hasil screenshot"))
+                            return
+                        }
+                        val soft = wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                        hw.close()
+                        val maxW = 1080
+                        val scaled = if (soft.width > maxW) {
+                            Bitmap.createScaledBitmap(soft, maxW, (soft.height * maxW.toFloat() / soft.width).toInt(), true)
+                        } else soft
+                        val bos = ByteArrayOutputStream()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 70, bos)
+                        val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                        result.set(
+                            ToolOutput.image("screenshot ${scaled.width}x${scaled.height}", b64, "image/jpeg")
+                        )
+                    } catch (e: Exception) {
+                        result.set(ToolOutput.error("gagal memproses screenshot: ${e.message}"))
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    val msg = when (errorCode) {
+                        2 -> "izin screenshot belum aktif. Matikan lalu nyalakan lagi layanan aksesibilitas agentku."
+                        3 -> "terlalu cepat, tunggu sekitar 1 detik antar screenshot"
+                        else -> "screenshot gagal (kode $errorCode)"
+                    }
+                    result.set(ToolOutput.error(msg))
+                    latch.countDown()
+                }
+            }
+        )
+        if (!latch.await(10, TimeUnit.SECONDS)) return ToolOutput.error("screenshot kehabisan waktu")
+        return result.get() ?: ToolOutput.error("screenshot gagal")
     }
 
     // ---------- aplikasi ----------

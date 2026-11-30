@@ -276,6 +276,13 @@ class McpServer(
                     val out = tools.call(name, args)
                         ?: return rpcError(id, -32602, "Unknown tool: $name")
                     val content = JSONArray().put(JSONObject().put("type", "text").put("text", out.text))
+                    val image = out.imageBase64
+                    if (image != null) {
+                        content.put(
+                            JSONObject().put("type", "image").put("data", image)
+                                .put("mimeType", out.imageMime ?: "image/jpeg")
+                        )
+                    }
                     rpcResult(id, JSONObject().put("content", content).put("isError", out.isError))
                 }
                 else -> rpcError(id, -32601, "Method not found: $method")
@@ -307,11 +314,11 @@ class McpServer(
         const val MAX_LINE = 8192
         const val MAX_HEADER_BYTES = 16 * 1024
         const val MAX_BODY_BYTES = 256 * 1024
-        const val SERVER_VERSION = "0.2.0"
+        const val SERVER_VERSION = "0.3.0"
         val SUPPORTED_VERSIONS = listOf("2025-06-18", "2025-03-26", "2024-11-05")
         const val INSTRUCTIONS =
             "Controls an Android phone through accessibility. Start with get_device_status, then " +
-                "get_screen_state. Prefer click_text over tap when the element has text. " +
+                "get_screen_state. Prefer click_node (nid from get_screen_state) over click_text or tap. " +
                 "After every action, read the screen again before deciding the next step."
     }
 }

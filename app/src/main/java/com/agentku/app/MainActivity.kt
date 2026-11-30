@@ -120,6 +120,13 @@ fun HomeScreen() {
                 Text(if (enabled) "Buka pengaturan aksesibilitas" else "Aktifkan layanan aksesibilitas")
             }
 
+            Button(
+                onClick = { context.startActivity(Intent(context, AutomationActivity::class.java)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) { Text("Otomasi & jadwal") }
+
             OutlinedButton(
                 onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
                 modifier = Modifier

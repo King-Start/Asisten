@@ -252,6 +252,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ) { Text("Salin konfigurasi klien MCP") }
                     OutlinedButton(
                         onClick = {
+                            val snippet = desktopConfig(plannedEndpoint, token)
+                            copyText(context, "Konfigurasi Claude Desktop", snippet, sensitive = true)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Salin konfigurasi Claude Desktop (mcp-remote)") }
+                    OutlinedButton(
+                        onClick = {
                             token = config.regenerateToken()
                             toast(context, "Token baru dibuat — klien lama terputus")
                         },
@@ -311,6 +318,20 @@ private fun clientConfig(endpoint: String, token: String): String =
           "headers": { "Authorization": "Bearer $token" }
         }
       }
+    }
+    """.trimIndent()
+
+private fun desktopConfig(endpoint: String, token: String): String =
+    """
+    "agentku": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "$endpoint",
+        "--header",
+        "Authorization: Bearer $token",
+        "--allow-http"
+      ]
     }
     """.trimIndent()
 

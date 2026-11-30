@@ -5,7 +5,15 @@ kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
 dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
 
-## Status pengerjaan (milestone 2 — belum dikompilasi/diuji di perangkat)
+## Milestone 3 & 4 (belum dikompilasi/diuji)
+
+- 22 tool MCP: tambahan `click_node`, `long_click_node` (nid dari `get_screen_state`), `submit_text`,
+  `await_screen_change`, `take_screenshot`, `volume_get/set`, `ringer_mode_set`, `flashlight_set`,
+  `wifi_status`, `bluetooth_status`.
+- **Otomasi & jadwal** (tombol di beranda): pilih jam/hari, susun langkah, alarm membangunkan HP.
+- Setelah update ini, **matikan lalu nyalakan lagi layanan aksesibilitas agentku** (izin screenshot baru).
+
+## Status milestone 2 (sudah terpasang & berjalan)
 
 Sudah ditulis:
 
@@ -91,5 +99,3 @@ app/src/main/res/                 manifest, config aksesibilitas, ikon
 
 Proyek belajar pribadi, dibuat dengan metode clean-room (fitur & alur ditiru,
 kode ditulis ulang). Tidak berafiliasi dengan zerotap/INSCODE.
-# Asisten
-# Asisten

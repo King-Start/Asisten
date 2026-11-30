@@ -3,11 +3,13 @@ package com.agentku.app.service
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import com.agentku.app.core.AgentState
 import com.agentku.app.core.DeviceControl
 import com.agentku.app.core.ScreenReader
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Layanan aksesibilitas: baca layar + injeksi tindakan.
@@ -24,9 +26,25 @@ class AgentAccessibilityService : AccessibilityService() {
         AgentState.addLog("layanan tersambung")
     }
 
+    private val changeCounter = AtomicLong(0)
+
+    @Volatile
+    private var lastChangeAt = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // sengaja kosong: tidak membaca layar tanpa perintah
+        // Hanya menghitung perubahan (untuk await_screen_change); isi layar tidak dibaca di sini.
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                lastChangeAt = SystemClock.uptimeMillis()
+                changeCounter.incrementAndGet()
+            }
+        }
     }
+
+    fun changeCount(): Long = changeCounter.get()
+
+    fun millisSinceLastChange(): Long = SystemClock.uptimeMillis() - lastChangeAt
 
     override fun onInterrupt() = Unit
 
