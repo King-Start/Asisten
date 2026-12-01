@@ -252,53 +252,49 @@ class McpTools(private val context: Context, private val config: McpConfig) {
         },
         Tool(
             "detect_pin_password",
-            "Deteksi field PIN atau sandi pada layar saat ini. Mengembalikan daftar elemen input yang kemungkinan besar untuk PIN/sandi, termasuk tipe input, bounds, dan apakah konten disamarkan (masked).",
+            "Detect PIN or password input fields on the current screen. Returns each field's class, " +
+                "kind (pin/password), bounds and center. Field contents are never returned.",
             schema(),
             false
-        ) { a ->
+        ) { _ ->
             val s = requireReady()
-            val root = s.rootInActiveWindow
-                ?: return ToolOutput.error("tidak ada jendela aktif")
+            val root = s.rootInActiveWindow ?: throw ToolFailure("tidak ada jendela aktif")
             try {
-                val results = mutableListOf<JSONObject>()
-                val stack = java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+                val results = JSONArray()
+                val stack = ArrayDeque<AccessibilityNodeInfo>()
                 stack.addLast(root)
                 var visited = 0
                 val r = android.graphics.Rect()
                 while (stack.isNotEmpty() && visited < 3000) {
                     val n = stack.removeLast()
                     visited++
-                    val className = n.className?.toString().orEmpty()
-                    val inputType = n.inputType
-                    val isPasswordField = inputType and android.text.InputType.TYPE_CLASS_NUMBER != 0 &&
-                        (inputType and android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD != 0 ||
-                         inputType and android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD != 0 ||
-                         inputType and android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD != 0)
-                    val isPinField = inputType and android.text.InputType.TYPE_CLASS_NUMBER != 0 &&
-                        inputType and android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD != 0
-                    val isEditable = n.isEditable && n.isVisibleToUser && n.isEnabled
-                    val isSensitive = n.isPassword || isPasswordField || isPinField
-                    if (isEditable && (isSensitive || className.contains("EditText", ignoreCase = true))) {
+                    val cls = n.inputType and android.text.InputType.TYPE_MASK_CLASS
+                    val variation = n.inputType and android.text.InputType.TYPE_MASK_VARIATION
+                    val isPin = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+                        variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    val isTextPassword = cls == android.text.InputType.TYPE_CLASS_TEXT && (
+                        variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        )
+                    val sensitive = n.isPassword || isPin || isTextPassword
+                    if (sensitive && n.isEditable && n.isVisibleToUser && n.isEnabled) {
                         n.getBoundsInScreen(r)
-                        results.put(org.json.JSONObject()
-                            .put("class", className)
-                            .put("text", n.text?.toString().orEmpty())
-                            .put("contentDescription", n.contentDescription?.toString().orEmpty())
-                            .put("isPassword", n.isPassword)
-                            .put("isPinField", isPinField)
-                            .put("isPasswordField", isPasswordField)
-                            .put("bounds", org.json.JSONObject()
-                                .put("left", r.left).put("top", r.top).put("right", r.right).put("bottom", r.bottom)
-                                .put("centerX", r.centerX()).put("centerY", r.centerY())))
+                        results.put(
+                            JSONObject()
+                                .put("class", n.className?.toString().orEmpty())
+                                .put("kind", if (isPin) "pin" else "password")
+                                .put("masked", n.isPassword)
+                                .put("desc", n.contentDescription?.toString().orEmpty())
+                                .put("bounds", JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom))
+                                .put("center", JSONArray().put(r.centerX()).put(r.centerY()))
+                        )
                     }
                     for (i in 0 until n.childCount) {
                         n.getChild(i)?.let { stack.addLast(it) }
                     }
                 }
-                val out = org.json.JSONObject()
-                    .put("count", results.size)
-                    .put("fields", org.json.JSONArray(results))
-                ToolOutput.ok(out.toString())
+                ToolOutput.ok(JSONObject().put("count", results.length()).put("fields", results).toString())
             } finally {
                 root.recycle()
             }

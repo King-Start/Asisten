@@ -144,7 +144,7 @@ fun HomeScreen() {
                     SecondaryButton(
                         "Home",
                         enabled = connected,
-                        modifier = androidx.compose.foundation.layout.weight(1f),
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_HOME)
                         }
@@ -152,7 +152,7 @@ fun HomeScreen() {
                     SecondaryButton(
                         "Back",
                         enabled = connected,
-                        modifier = androidx.compose.foundation.layout.weight(1f),
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_BACK)
                         }

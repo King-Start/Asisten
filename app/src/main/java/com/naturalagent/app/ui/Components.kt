@@ -18,10 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,13 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.LinearGradient
-import androidx.compose.ui.graphics.drawscope.drawRoundRect
-import androidx.compose.ui.graphics.drawscope.withTranslate
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +46,7 @@ import com.naturalagent.app.ui.theme.AccentSoft
 import com.naturalagent.app.ui.theme.Bg
 import com.naturalagent.app.ui.theme.Border
 import com.naturalagent.app.ui.theme.BorderInput
-import com.naturalagent.app.ui.theme.Glass
+import com.naturalagent.app.ui.theme.Danger
 import com.naturalagent.app.ui.theme.OnAccent
 import com.naturalagent.app.ui.theme.Surface
 import com.naturalagent.app.ui.theme.SurfaceHigh
@@ -129,17 +130,6 @@ fun AppCard(
             Brush.verticalGradient(listOf(SurfaceHigh, Surface))
         )
         .border(1.dp, Border.copy(alpha = 0.5f), CardShape)
-        .drawWithContent {
-            // Bayang dalam (inner shadow) untuk efek kedalaman halus.
-            withTranslate(left = 0f, top = 2f) {
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.15f),
-                    cornerRadius = CardShape.cornerRadius(topLeft = true, topRight = true, bottomLeft = true, bottomRight = true),
-                    size = size
-                )
-            }
-            drawContent()
-        }
     val clickable = if (onClick != null) {
         base.clickable(role = Role.Button, onClick = onClick)
     } else base
@@ -267,7 +257,7 @@ fun ElegantTextField(
     label: String,
     placeholder: String = "",
     singleLine: Boolean = true,
-    keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+    keyboardType: KeyboardType = KeyboardType.Text,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     error: String? = null
@@ -282,35 +272,27 @@ fun ElegantTextField(
             color = TextSoft,
             modifier = Modifier.padding(start = 2.dp)
         )
-        androidx.compose.material3.OutlinedTextField(
+        OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(placeholder, color = TextMuted) },
+            placeholder = { Text(placeholder, color = TextMuted) },
             singleLine = singleLine,
-            keyboardOptions = androidx.compose.ui.text.input.KeyboardOptions(keyboardType = keyboardType),
-            modifier = modifier.fillMaxWidth(),
+            isError = error != null,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             enabled = enabled,
-            colors = androidx.compose.material3.TextFieldDefaults.outlinedTextFieldColors(
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Surface,
                 unfocusedContainerColor = Surface,
                 focusedBorderColor = Accent,
-                unfocusedBorderColor = if (error != null) Danger else BorderInput,
+                unfocusedBorderColor = BorderInput,
+                errorBorderColor = Danger,
+                errorContainerColor = Surface,
                 disabledContainerColor = SurfaceHigh.copy(alpha = 0.6f),
                 disabledBorderColor = Border.copy(alpha = 0.3f)
             ),
             shape = InputShape,
-            textStyle = androidx.compose.material3.LocalTextStyle.current.copy(
-                color = TextPrimary,
-                fontSize = 15.sp
-            ),
-            leadingIcon = if (error != null) {
-                androidx.compose.material3.Icon(
-                    imageVector = androidx.compose.material3.Icons.Default.Error,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Danger
-                )
-            } else null
+            textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontSize = 15.sp)
         )
         if (error != null) {
             Text(

@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -49,8 +48,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naturalagent.app.core.AIConfig
 import com.naturalagent.app.core.AgentState
-import com.naturalagent.app.core.McpConfig
 import com.naturalagent.app.core.PinConfig
+import com.naturalagent.app.mcp.McpConfig
 import com.naturalagent.app.mcp.NetUtil
 import com.naturalagent.app.service.McpForegroundService
 import com.naturalagent.app.ui.AppCard
@@ -175,7 +174,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionLabel("Server MCP")
             AppCard {
                 Row(
-                    modifier = androidx.compose.foundation.layout.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -212,7 +211,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
 
                 Row(
-                    modifier = androidx.compose.foundation.layout.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -312,7 +311,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = androidx.compose.foundation.layout.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -372,7 +371,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = androidx.compose.foundation.layout.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -439,10 +438,6 @@ private fun desktopConfig(endpoint: String, token: String): String =
       ]
     }
     """.trimIndent()
-
-private fun toast(context: Context, message: String) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-}
 
 private fun copyText(context: Context, label: String, text: String, sensitive: Boolean = false) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

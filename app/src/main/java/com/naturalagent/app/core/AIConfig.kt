@@ -2,6 +2,7 @@ package com.naturalagent.app.core
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.security.MessageDigest
 
 /**
  * Konfigurasi penyedia AI (provider, model, base URL, API key).
@@ -78,7 +79,6 @@ class PinConfig(context: Context) {
     }
 
     private fun hashPin(pin: String): String {
-        import java.security.MessageDigest
         val md = MessageDigest.getInstance("SHA-256")
         return md.digest(pin.toByteArray()).joinToString("") { "%02x".format(it) }
     }
