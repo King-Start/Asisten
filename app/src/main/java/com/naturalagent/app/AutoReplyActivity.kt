@@ -18,7 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.naturalagent.app.ui.GlowSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -158,7 +158,7 @@ private fun AutoReplyRoot(onExit: () -> Unit) {
                                 color = TextMuted
                             )
                         }
-                        Switch(checked = r.enabled, onCheckedChange = { on ->
+                        GlowSwitch(checked = r.enabled, onCheckedChange = { on ->
                             AutoReplyStore.save(context, r.copy(enabled = on))
                             rules = AutoReplyStore.all(context)
                         })
@@ -205,7 +205,7 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        GlowSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 

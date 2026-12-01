@@ -16,7 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.naturalagent.app.ui.GlowSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -108,7 +108,7 @@ internal fun ScheduleSection(state: ScheduleState) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Aktif", color = TextMuted)
-                Switch(checked = state.enabled, onCheckedChange = { state.enabled = it })
+                GlowSwitch(checked = state.enabled, onCheckedChange = { state.enabled = it })
             }
         }
         Row(

@@ -123,7 +123,7 @@ fun HomeScreen() {
                 context.startActivity(Intent(context, AutoReplyActivity::class.java))
             }
             DividerLine()
-            FeatureCard("🔌", "Server MCP & Baca Layar", "Kontrol dari klien MCP melalui 23 tool") {
+            FeatureCard("🔌", "Server MCP & Baca Layar", "Kontrol dari klien MCP, izin & alat tambahan, kedalaman baca layar") {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
 

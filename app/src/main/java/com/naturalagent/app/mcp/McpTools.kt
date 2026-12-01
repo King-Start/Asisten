@@ -6,6 +6,8 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import com.naturalagent.app.core.AgentActions
 import com.naturalagent.app.core.AgentState
+import com.naturalagent.app.core.CapabilityConfig
+import com.naturalagent.app.core.DeviceCapabilities
 import com.naturalagent.app.core.DeviceSettings
 import com.naturalagent.app.core.ScreenReader
 import com.naturalagent.app.core.ToolOutput
@@ -18,6 +20,8 @@ class ToolFailure(message: String) : Exception(message)
 
 /** Daftar tool MCP + eksekusinya. Eksekusi diserialkan agar gestur tidak saling timpa. */
 class McpTools(private val context: Context, private val config: McpConfig) {
+
+    private val caps = CapabilityConfig(context)
 
     private class Tool(
         val name: String,
@@ -252,58 +256,144 @@ class McpTools(private val context: Context, private val config: McpConfig) {
         },
         Tool(
             "detect_pin_password",
-            "Detect PIN or password input fields on the current screen. Returns each field's class, " +
-                "kind (pin/password), bounds and center. Field contents are never returned.",
+            "Deteksi field PIN atau sandi pada layar saat ini. Mengembalikan daftar elemen input yang kemungkinan besar untuk PIN/sandi, termasuk tipe input, bounds, dan apakah konten disamarkan (masked).",
             schema(),
             false
-        ) { _ ->
+        ) { a ->
             val s = requireReady()
-            val root = s.rootInActiveWindow ?: throw ToolFailure("tidak ada jendela aktif")
+            val root = s.rootInActiveWindow
+                ?: return@Tool ToolOutput.error("tidak ada jendela aktif")
             try {
                 val results = JSONArray()
-                val stack = ArrayDeque<AccessibilityNodeInfo>()
+                val stack = java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
                 stack.addLast(root)
                 var visited = 0
                 val r = android.graphics.Rect()
                 while (stack.isNotEmpty() && visited < 3000) {
                     val n = stack.removeLast()
                     visited++
-                    val cls = n.inputType and android.text.InputType.TYPE_MASK_CLASS
-                    val variation = n.inputType and android.text.InputType.TYPE_MASK_VARIATION
-                    val isPin = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
-                        variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                    val isTextPassword = cls == android.text.InputType.TYPE_CLASS_TEXT && (
-                        variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    val className = n.className?.toString().orEmpty()
+                    val inputType = n.inputType
+                    val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+                    val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+                    val isPasswordField = cls == android.text.InputType.TYPE_CLASS_TEXT &&
+                        (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                             variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                        )
-                    val sensitive = n.isPassword || isPin || isTextPassword
-                    if (sensitive && n.isEditable && n.isVisibleToUser && n.isEnabled) {
+                            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+                    val isPinField = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+                        variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    val isEditable = n.isEditable && n.isVisibleToUser && n.isEnabled
+                    val isSensitive = n.isPassword || isPasswordField || isPinField
+                    if (isEditable && (isSensitive || className.contains("EditText", ignoreCase = true))) {
                         n.getBoundsInScreen(r)
-                        results.put(
-                            JSONObject()
-                                .put("class", n.className?.toString().orEmpty())
-                                .put("kind", if (isPin) "pin" else "password")
-                                .put("masked", n.isPassword)
-                                .put("desc", n.contentDescription?.toString().orEmpty())
-                                .put("bounds", JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom))
-                                .put("center", JSONArray().put(r.centerX()).put(r.centerY()))
-                        )
+                        results.put(org.json.JSONObject()
+                            .put("class", className)
+                            .put("text", n.text?.toString().orEmpty())
+                            .put("contentDescription", n.contentDescription?.toString().orEmpty())
+                            .put("isPassword", n.isPassword)
+                            .put("isPinField", isPinField)
+                            .put("isPasswordField", isPasswordField)
+                            .put("bounds", org.json.JSONObject()
+                                .put("left", r.left).put("top", r.top).put("right", r.right).put("bottom", r.bottom)
+                                .put("centerX", r.centerX()).put("centerY", r.centerY())))
                     }
                     for (i in 0 until n.childCount) {
                         n.getChild(i)?.let { stack.addLast(it) }
                     }
                 }
-                ToolOutput.ok(JSONObject().put("count", results.length()).put("fields", results).toString())
+                val out = org.json.JSONObject()
+                    .put("count", results.length())
+                    .put("fields", results)
+                ToolOutput.ok(out.toString())
             } finally {
                 root.recycle()
             }
-        }
+        },
+        Tool(
+            "location_get",
+            "Get the device location (last known fix), connected Wi-Fi name and Bluetooth state.",
+            schema(), false
+        ) { _ -> DeviceCapabilities.locationGet(context) },
+        Tool(
+            "contacts_search",
+            "Search device contacts by name or number. Empty query lists contacts.",
+            schema(
+                "query" to str("Name or number fragment."),
+                "limit" to num("Max results, 1-50. Default 10.")
+            ),
+            false
+        ) { a ->
+            DeviceCapabilities.contactsSearch(
+                context, a.optString("query", ""), (a.optIntOrNull("limit") ?: 10).coerceIn(1, 50)
+            )
+        },
+        Tool(
+            "sms_send",
+            "Send a text message (SMS) to a phone number.",
+            schema("number" to str("Recipient phone number"), "text" to str("Message text"), required = listOf("number", "text")),
+            false
+        ) { a -> DeviceCapabilities.smsSend(context, a.reqString("number"), a.reqString("text")) },
+        Tool(
+            "phone_call",
+            "Start a phone call to a number.",
+            schema("number" to str("Phone number to call"), required = listOf("number")),
+            false
+        ) { a -> DeviceCapabilities.phoneCall(context, a.reqString("number")) },
+        Tool(
+            "brightness_get",
+            "Get screen brightness (0-255 level, percent) and whether adaptive brightness is on.",
+            schema(), false
+        ) { _ -> DeviceCapabilities.brightnessGet(context) },
+        Tool(
+            "brightness_set",
+            "Set screen brightness by percent (0-100) and/or toggle adaptive brightness.",
+            schema("percent" to num("Brightness percent 0-100"), "auto" to flag("true = adaptive brightness")),
+            false
+        ) { a ->
+            DeviceCapabilities.brightnessSet(
+                context, a.optIntOrNull("percent"), if (a.has("auto")) a.optBoolean("auto") else null
+            )
+        },
+        Tool(
+            "screen_timeout_set",
+            "Set how long until the screen turns off, in seconds (5-1800).",
+            schema("seconds" to num("Seconds"), required = listOf("seconds")),
+            false
+        ) { a -> DeviceCapabilities.screenTimeoutSet(context, a.reqInt("seconds")) },
+        Tool(
+            "auto_rotate_get",
+            "Whether auto-rotate is enabled.",
+            schema(), false
+        ) { _ -> DeviceCapabilities.autoRotateGet(context) },
+        Tool(
+            "auto_rotate_set",
+            "Turn auto-rotate on or off.",
+            schema("on" to flag("true = on"), required = listOf("on")),
+            false
+        ) { a ->
+            if (!a.has("on")) throw ToolFailure("parameter 'on' wajib diisi")
+            DeviceCapabilities.autoRotateSet(context, a.optBoolean("on", false))
+        },
+        Tool(
+            "dnd_get",
+            "Get the current Do Not Disturb mode.",
+            schema(), false
+        ) { _ -> DeviceCapabilities.dndGet(context) },
+        Tool(
+            "dnd_set",
+            "Set Do Not Disturb mode: off, priority_only, alarms_only or total_silence.",
+            schema(
+                "mode" to str("off, priority_only, alarms_only or total_silence")
+                    .put("enum", JSONArray(listOf("off", "priority_only", "alarms_only", "total_silence"))),
+                required = listOf("mode")
+            ),
+            false
+        ) { a -> DeviceCapabilities.dndSet(context, a.reqString("mode")) }
     ).associateBy { it.name }
 
     fun list(): JSONArray {
         val arr = JSONArray()
-        tools.values.forEach { t ->
+        tools.values.filter { caps.isAllowed(it.name) }.forEach { t ->
             arr.put(
                 JSONObject()
                     .put("name", t.name)
@@ -317,6 +407,9 @@ class McpTools(private val context: Context, private val config: McpConfig) {
     /** null = tool tidak dikenal. */
     fun call(name: String, args: JSONObject): ToolOutput? {
         val tool = tools[name] ?: return null
+        if (!caps.isAllowed(name)) {
+            return ToolOutput.error("tool '$name' dinonaktifkan di Pengaturan agentku → Kemampuan")
+        }
         AgentState.addLog("mcp: $name")
         return synchronized(lock) {
             try {

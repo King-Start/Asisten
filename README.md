@@ -5,6 +5,18 @@ kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
 dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
 
+## Milestone 6 — Tampilan Neon Glass (belum dikompilasi/diuji)
+
+- Tema baru: navy pekat + arang, kartu kaca tembus pandang, aksen cyan & ungu, saklar teal berpendar.
+- Layar **Pengaturan** disusun ulang mengikuti zerotap agent: kartu layanan aksesibilitas (17 tool, bisa dicentang satu-satu),
+  server MCP (alamat, token tersamar, Tampilkan/Salin/Buat baru), panduan pemasangan, **Kemampuan** (Lokasi, Kontak, SMS,
+  Telepon, Pengaturan Layar, Jangan Ganggu + Pengaturan Perangkat), slider kedalaman baca layar, kartu "Cara Kerja".
+- Semua fitur lama tetap: port, izin Wi-Fi/LAN, mulai ulang, salin konfigurasi klien, token baru, konfigurasi AI, PIN.
+- 11 tool MCP baru untuk kelompok Kemampuan (`location_get`, `contacts_search`, `sms_send`, `phone_call`,
+  `brightness_get/set`, `screen_timeout_set`, `auto_rotate_get/set`, `dnd_get/set`); mati secara bawaan sampai kelompoknya dinyalakan.
+- Perbaikan error kompilasi lama: import di dalam fungsi `PinConfig`, `McpConfig` salah paket, `weight`/`fillMaxWidth`
+  dipanggil sebagai fungsi top-level, `return` non-lokal & `JSONArray` di `detect_pin_password`.
+
 ## Milestone 5 (belum dikompilasi/diuji)
 
 - Tampilan baru (gelap, kartu membulat) dan tiga menu: **Tugas terjadwal**, **Auto-balas**, **Server MCP**.
