@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">agentku</string>
-    <string name="accessibility_service_label">agentku — kontrol perangkat</string>
+    <string name="app_name">NaturalAgent</string>
+    <string name="accessibility_service_label">NaturalAgent — kontrol perangkat</string>
     <string name="accessibility_service_description">Membaca isi layar dan menjalankan tindakan (tap, geser, ketik, navigasi) atas permintaan agen. Tidak membaca layar tanpa perintah.</string>
+    
+    <!-- AI Configuration -->
+    <string name="ai_settings_title">Konfigurasi AI</string>
+    <string name="ai_provider_label">Penyedia AI</string>
+    <string name="ai_model_label">Model AI</string>
+    <string name="ai_base_url_label">Base URL</string>
+    <string name="ai_api_key_label">API Key</string>
+    <string name="ai_api_key_hint">Masukkan API key Anda</string>
+    <string name="ai_save_button">Simpan Pengaturan AI</string>
+    <string name="ai_test_connection">Uji Koneksi</string>
+    <string name="ai_connection_success">Koneksi berhasil</string>
+    <string name="ai_connection_failed">Koneksi gagal</string>
+    
+    <!-- PIN / Password -->
+    <string name="pin_settings_title">Pengaturan PIN &amp; Sandi</string>
+    <string name="pin_label">PIN Penguncian Aplikasi</string>
+    <string name="pin_hint">Masukkan PIN 6 digit</string>
+    <string name="pin_enable">Aktifkan kunci PIN</string>
+    <string name="pin_recognize_tool">Deteksi PIN / Sandi pada layar</string>
+    
+    <!-- General -->
+    <string name="settings">Pengaturan</string>
+    <string name="save">Simpan</string>
+    <string name="cancel">Batal</string>
+    <string name="copy">Salin</string>
+    <string name="copied">Tersalin ke clipboard</string>
 </resources>

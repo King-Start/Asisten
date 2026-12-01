@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.agentku.app"
+    namespace = "com.naturalagent.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.agentku.app"
+        applicationId = "com.naturalagent.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
