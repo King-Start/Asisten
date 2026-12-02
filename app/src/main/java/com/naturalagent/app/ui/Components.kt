@@ -1,10 +1,6 @@
 package com.naturalagent.app.ui
 
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,12 +8,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,12 +33,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -53,11 +52,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,17 +69,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naturalagent.app.ui.theme.Accent
-import com.naturalagent.app.ui.theme.Accent2
 import com.naturalagent.app.ui.theme.Bg
 import com.naturalagent.app.ui.theme.Border
 import com.naturalagent.app.ui.theme.BorderInput
 import com.naturalagent.app.ui.theme.Danger
 import com.naturalagent.app.ui.theme.Glass
-import com.naturalagent.app.ui.theme.GlassBorderBottom
-import com.naturalagent.app.ui.theme.GlassBorderTop
-import com.naturalagent.app.ui.theme.GlassHigh
 import com.naturalagent.app.ui.theme.OnAccent
-import com.naturalagent.app.ui.theme.Teal
 import com.naturalagent.app.ui.theme.TextMuted
 import com.naturalagent.app.ui.theme.TextPrimary
 import com.naturalagent.app.ui.theme.TextSoft
@@ -91,13 +84,11 @@ import kotlin.math.sqrt
 private val CardShape = RoundedCornerShape(22.dp)
 private val ButtonShape = RoundedCornerShape(16.dp)
 private val InputShape = RoundedCornerShape(14.dp)
-
-private val GlassFill = Brush.verticalGradient(listOf(GlassHigh, Glass))
-private val GlassStroke = Brush.verticalGradient(listOf(GlassBorderTop, GlassBorderBottom))
+private val Ink = TextPrimary
 
 // ───────────────────────── Kerangka layar ─────────────────────────
 
-/** Latar navy dengan pendar cyan (kiri atas) dan ungu (kanan bawah) yang halus. */
+/** Halaman kertas krem; judul diberi garis bawah gambar tangan. */
 @Composable
 fun ScreenScaffold(
     title: String,
@@ -105,80 +96,58 @@ fun ScreenScaffold(
     onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .drawBehind {
-                val r = size.width * 0.95f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Accent.copy(alpha = 0.16f), Color.Transparent),
-                        center = Offset(size.width * 0.05f, size.height * 0.02f),
-                        radius = r
-                    ),
-                    radius = r,
-                    center = Offset(size.width * 0.05f, size.height * 0.02f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Accent2.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(size.width * 0.98f, size.height * 0.92f),
-                        radius = r
-                    ),
-                    radius = r,
-                    center = Offset(size.width * 0.98f, size.height * 0.92f)
-                )
-            }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (onBack != null) {
-                Text(
-                    "‹  Kembali",
-                    color = TextMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable(role = Role.Button, onClick = onBack)
-                        .padding(vertical = 6.dp, horizontal = 2.dp)
-                )
-            }
-            Column(modifier = Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+    CompositionLocalProvider(LocalContentColor provides TextPrimary) {
+        Box(modifier = Modifier.fillMaxSize().paperBackground()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (onBack != null) {
+                    Text(
+                        "‹  Kembali",
+                        color = TextMuted,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Button, onClick = onBack)
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                    )
                 }
+                Column(modifier = Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Canvas(Modifier.width(120.dp).height(10.dp)) {
+                        sketchLine(Ink, Offset(0f, 5.dp.toPx()), Offset(size.width, 4.dp.toPx()), 2.2.dp.toPx(), 5, 1.6.dp.toPx())
+                    }
+                    if (subtitle != null) {
+                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                    }
+                }
+                content()
             }
-            content()
         }
     }
 }
 
-// ───────────────────────── Kartu kaca ─────────────────────────
+// ───────────────────────── Kartu ─────────────────────────
 
+/** Kartu bergaris tinta; param [glow] dipertahankan demi kompatibilitas tetapi diabaikan. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    glow: Color? = null,
+    @Suppress("UNUSED_PARAMETER") glow: Color? = null,
     padding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var m = modifier.fillMaxWidth()
-    if (glow != null) {
-        m = m.shadow(16.dp, CardShape, ambientColor = glow.copy(alpha = 0.6f), spotColor = glow)
-    }
-    m = m
+    var m = modifier
+        .fillMaxWidth()
         .clip(CardShape)
-        .background(GlassFill)
-        .border(1.dp, GlassStroke, CardShape)
+        .background(Glass)
+        .drawBehind { sketchBox(Ink, 22.dp.toPx(), seed = 3) }
     if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
     Column(
         modifier = m.padding(padding),
@@ -187,7 +156,6 @@ fun GlassCard(
     )
 }
 
-/** Nama lama dipertahankan agar layar lain tidak berubah. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -195,7 +163,7 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit
 ) = GlassCard(modifier = modifier, onClick = onClick, content = content)
 
-/** Kartu bertema AI: tepi gradien cyan→ungu dengan grafik jaringan saraf tipis di latar. */
+/** Kartu sorotan bertema AI: bingkai lebih tebal + jaringan saraf dari goresan pensil. */
 @Composable
 fun AiCard(
     modifier: Modifier = Modifier,
@@ -204,18 +172,9 @@ fun AiCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(18.dp, CardShape, ambientColor = Accent2.copy(alpha = 0.5f), spotColor = Accent)
             .clip(CardShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(Accent.copy(alpha = 0.14f), Accent2.copy(alpha = 0.14f), Glass)
-                )
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(Accent.copy(alpha = 0.75f), Accent2.copy(alpha = 0.75f))),
-                CardShape
-            )
+            .background(Color(0x80E6DCC4))
+            .drawBehind { sketchBox(Ink, 22.dp.toPx(), seed = 9, width = 2.2.dp.toPx()) }
     ) {
         NeuralGraphic(Modifier.matchParentSize())
         Column(
@@ -232,30 +191,23 @@ private val NeuralPoints = listOf(
     0.96f to 0.10f, 0.97f to 0.88f
 )
 
-/** Jaringan simpul & garis tipis; sengaja redup supaya teks di atasnya tetap terbaca. */
+/** Simpul & garis pensil tipis; sengaja pudar agar teks tetap terbaca. */
 @Composable
 fun NeuralGraphic(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val pts = NeuralPoints.map { Offset(it.first * size.width, it.second * size.height) }
         val maxD = size.width * 0.34f
+        var k = 0
         for (i in pts.indices) for (j in i + 1 until pts.size) {
             val dx = pts[i].x - pts[j].x
             val dy = pts[i].y - pts[j].y
-            val d = sqrt(dx * dx + dy * dy)
-            if (d < maxD) {
-                drawLine(
-                    brush = Brush.linearGradient(
-                        listOf(Accent.copy(alpha = 0.22f), Accent2.copy(alpha = 0.22f)),
-                        start = pts[i], end = pts[j]
-                    ),
-                    start = pts[i], end = pts[j], strokeWidth = 1.dp.toPx()
-                )
+            if (sqrt(dx * dx + dy * dy) < maxD) {
+                sketchLine(Ink.copy(alpha = 0.16f), pts[i], pts[j], 1.dp.toPx(), 40 + k++, 1.2.dp.toPx())
             }
         }
-        pts.forEachIndexed { i, p ->
-            val c = if (i % 2 == 0) Accent else Accent2
-            drawCircle(c.copy(alpha = 0.12f), radius = 7.dp.toPx(), center = p)
-            drawCircle(c.copy(alpha = 0.65f), radius = 2.2.dp.toPx(), center = p)
+        pts.forEach { p ->
+            drawCircle(Ink.copy(alpha = 0.35f), radius = 3.6.dp.toPx(), center = p, style = Stroke(1.2.dp.toPx()))
+            drawCircle(Ink.copy(alpha = 0.45f), radius = 1.1.dp.toPx(), center = p)
         }
     }
 }
@@ -266,12 +218,9 @@ fun SectionLabel(text: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(top = 8.dp, start = 2.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .shadow(6.dp, CircleShape, ambientColor = Accent, spotColor = Accent)
-                .background(Accent, CircleShape)
-        )
+        Canvas(Modifier.size(width = 22.dp, height = 8.dp)) {
+            sketchLine(Ink, Offset(0f, size.height / 2), Offset(size.width, size.height / 2 - 1.dp.toPx()), 2.dp.toPx(), 12, 1.dp.toPx())
+        }
         Text(
             text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
@@ -288,9 +237,7 @@ fun IconBadge(tint: Color = Accent, size: Dp = 44.dp, content: @Composable BoxSc
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.20f), tint.copy(alpha = 0.06f))))
-            .border(1.dp, tint.copy(alpha = 0.32f), RoundedCornerShape(14.dp)),
+            .drawBehind { sketchBox(tint, 13.dp.toPx(), seed = 21, width = 1.5.dp.toPx()) },
         contentAlignment = Alignment.Center,
         content = content
     )
@@ -308,9 +255,7 @@ fun Chevron(expanded: Boolean, tint: Color = TextMuted) {
         imageVector = Icons.Default.KeyboardArrowDown,
         contentDescription = null,
         tint = tint,
-        modifier = Modifier
-            .size(22.dp)
-            .rotate(angle)
+        modifier = Modifier.size(22.dp).rotate(angle)
     )
 }
 
@@ -321,7 +266,7 @@ fun BrightnessGlyph(tint: Color, size: Dp = 22.dp) {
         val c = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.width * 0.20f
         val sw = 1.8.dp.toPx()
-        drawCircle(tint, radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+        drawCircle(tint, radius = r, center = c, style = Stroke(sw))
         for (i in 0 until 8) {
             val a = Math.toRadians(i * 45.0)
             val dx = Math.cos(a).toFloat()
@@ -342,10 +287,7 @@ fun DndGlyph(tint: Color, size: Dp = 22.dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width
         val sw = 1.9.dp.toPx()
-        drawCircle(
-            tint, radius = w * 0.42f, center = Offset(w / 2, w / 2),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(sw)
-        )
+        drawCircle(tint, radius = w * 0.42f, center = Offset(w / 2, w / 2), style = Stroke(sw))
         drawLine(tint, Offset(w * 0.24f, w * 0.24f), Offset(w * 0.76f, w * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
     }
 }
@@ -357,19 +299,14 @@ fun Pill(text: String, color: Color = TextSoft) {
         style = MaterialTheme.typography.labelMedium,
         color = color,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .drawBehind { sketchBox(color, size.height, seed = 31, width = 1.3.dp.toPx()) }
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     )
 }
 
 // ───────────────────────── Kontrol ─────────────────────────
 
-private val SwitchOff = Color(0xFF1A2340)
-private val SwitchOn = Color(0xFF0E9F90)
-
-/** Saklar dengan pendar teal saat menyala. Tanda tangan sama dengan Switch Material. */
+/** Saklar sketsa: mati = diarsir pensil, bulat kosong di kiri; nyala = terisi tinta, bulat di kanan. */
 @Composable
 fun GlowSwitch(
     checked: Boolean,
@@ -378,26 +315,25 @@ fun GlowSwitch(
     enabled: Boolean = true
 ) {
     val p by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "switch")
-    val glow = checked && enabled
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .size(width = 50.dp, height = 28.dp)
-            .then(
-                if (glow) Modifier.shadow(10.dp, CircleShape, ambientColor = Teal, spotColor = Teal)
-                else Modifier
-            )
+            .size(width = 52.dp, height = 30.dp)
             .clip(CircleShape)
-            .background(lerp(SwitchOff, SwitchOn, p))
-            .border(1.dp, lerp(BorderInput, Teal, p), CircleShape)
+            .background(lerp(Color.Transparent, Ink, p))
+            .drawBehind {
+                if (p < 1f) hatch(Ink.copy(alpha = 0.35f * (1f - p)), 5.dp.toPx(), 1.dp.toPx())
+                sketchBox(Ink, size.height, seed = 5, width = 1.8.dp.toPx())
+            }
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .offset { IntOffset(((4f + 22f * p).dp.roundToPx()), 0) }
+                .offset { IntOffset(((5f + 22f * p).dp.roundToPx()), 0) }
                 .size(20.dp)
-                .background(lerp(TextSoft, Color.White, p), CircleShape)
+                .background(Bg, CircleShape)
+                .border(1.8.dp, if (checked) Bg else Ink, CircleShape)
         )
     }
 }
@@ -409,30 +345,27 @@ fun GlowCheck(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val shape = RoundedCornerShape(7.dp)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .size(22.dp)
-            .clip(shape)
-            .background(if (checked) Teal.copy(alpha = 0.18f) else Color.Transparent)
-            .border(1.5.dp, if (checked) Teal else BorderInput, shape)
+            .size(24.dp)
+            .drawBehind { sketchBox(Ink, 5.dp.toPx(), seed = 14, width = 1.6.dp.toPx()) }
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
         contentAlignment = Alignment.Center
     ) {
         if (checked) {
-            Canvas(Modifier.size(12.dp)) {
+            Canvas(Modifier.size(16.dp)) {
                 val w = size.width
-                val sw = 2.2.dp.toPx()
-                drawLine(Teal, Offset(w * 0.08f, w * 0.55f), Offset(w * 0.38f, w * 0.86f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawLine(Teal, Offset(w * 0.38f, w * 0.86f), Offset(w * 0.95f, w * 0.14f), strokeWidth = sw, cap = StrokeCap.Round)
+                val sw = 2.3.dp.toPx()
+                sketchLine(Ink, Offset(w * 0.05f, w * 0.55f), Offset(w * 0.38f, w * 0.90f), sw, 2, 0.5.dp.toPx())
+                sketchLine(Ink, Offset(w * 0.38f, w * 0.90f), Offset(w * 1.0f, w * 0.05f), sw, 4, 0.5.dp.toPx())
             }
         }
     }
 }
 
 /**
- * Slider berpendar. [marks] menggambar titik kecil di jalur (mis. 30/60/100/150).
+ * Slider pensil. [marks] menggambar goresan kecil di jalur (mis. 30/60/100/150).
  * [onValueChangeFinished] dipanggil saat jari diangkat atau saat tap.
  */
 @Composable
@@ -487,22 +420,21 @@ fun GlowSlider(
             val usable = size.width - 2 * pad
             val frac = ((value - min).toFloat() / (max - min)).coerceIn(0f, 1f)
             val tx = pad + usable * frac
-            val track = 6.dp.toPx()
 
-            drawLine(Border, Offset(pad, cy), Offset(size.width - pad, cy), strokeWidth = track, cap = StrokeCap.Round)
+            sketchLine(Border, Offset(pad, cy), Offset(size.width - pad, cy), 3.dp.toPx(), 8, 1.dp.toPx())
+            sketchLine(BorderInput.copy(alpha = 0.5f), Offset(pad, cy + 1.5.dp.toPx()), Offset(size.width - pad, cy + 1.dp.toPx()), 1.dp.toPx(), 9, 1.dp.toPx())
             marks.forEach { m ->
                 val mx = pad + usable * ((m - min).toFloat() / (max - min)).coerceIn(0f, 1f)
-                drawCircle(if (mx <= tx) Color.White.copy(alpha = 0.55f) else BorderInput, 2.dp.toPx(), Offset(mx, cy))
+                drawLine(Ink.copy(alpha = 0.55f), Offset(mx, cy - 7.dp.toPx()), Offset(mx, cy + 7.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
             }
-            val end = tx.coerceAtLeast(pad + 1f)
-            val grad = Brush.horizontalGradient(listOf(Accent, Accent2), startX = pad, endX = end)
-            drawLine(grad, Offset(pad, cy), Offset(tx, cy), strokeWidth = track * 2.6f, cap = StrokeCap.Round, alpha = 0.18f)
-            drawLine(grad, Offset(pad, cy), Offset(tx, cy), strokeWidth = track, cap = StrokeCap.Round)
-
-            drawCircle(Accent.copy(alpha = 0.18f), 20.dp.toPx(), Offset(tx, cy))
-            drawCircle(Accent.copy(alpha = 0.32f), 14.dp.toPx(), Offset(tx, cy))
-            drawCircle(Color.White, 9.dp.toPx(), Offset(tx, cy))
-            drawCircle(Accent, 4.5.dp.toPx(), Offset(tx, cy))
+            if (tx > pad + 1f) {
+                sketchLine(Ink, Offset(pad, cy), Offset(tx, cy), 4.5.dp.toPx(), 6, 0.8.dp.toPx())
+            }
+            // pegangan: lingkaran kertas dengan dua goresan tinta
+            drawCircle(Bg, 11.dp.toPx(), Offset(tx, cy))
+            drawCircle(Ink, 11.dp.toPx(), Offset(tx, cy), style = Stroke(2.dp.toPx()))
+            drawCircle(Ink.copy(alpha = 0.4f), 11.5.dp.toPx(), Offset(tx + 0.8.dp.toPx(), cy - 0.6.dp.toPx()), style = Stroke(1.dp.toPx()))
+            drawCircle(Ink, 2.2.dp.toPx(), Offset(tx, cy))
         }
     }
 }
@@ -520,15 +452,9 @@ fun PrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .then(
-                if (active) Modifier.shadow(12.dp, ButtonShape, ambientColor = Accent, spotColor = Accent2)
-                else Modifier
-            )
             .clip(ButtonShape)
-            .background(
-                if (active) Brush.horizontalGradient(listOf(Accent, Accent2))
-                else Brush.horizontalGradient(listOf(GlassHigh, GlassHigh))
-            )
+            .background(if (active) Ink.copy(alpha = 0.92f) else Color.Transparent)
+            .drawBehind { sketchBox(if (active) Ink else Border, 16.dp.toPx(), seed = 23, width = 1.8.dp.toPx()) }
             .clickable(enabled = active, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -554,8 +480,7 @@ fun SecondaryButton(
             .height(48.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(ButtonShape)
-            .background(GlassFill)
-            .border(1.dp, GlassStroke, ButtonShape)
+            .drawBehind { sketchBox(Ink, 16.dp.toPx(), seed = 27, width = 1.6.dp.toPx()) }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -563,7 +488,7 @@ fun SecondaryButton(
     }
 }
 
-/** Tombol pil kecil (Tampilkan / Salin). */
+/** Tombol pil kecil (Tampilkan / Salin). [tint] menjadi warna garis dan teks. */
 @Composable
 fun CompactButton(
     text: String,
@@ -572,13 +497,11 @@ fun CompactButton(
     tint: Color = Accent,
     enabled: Boolean = true
 ) {
-    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(shape)
-            .background(tint.copy(alpha = 0.10f))
-            .border(1.dp, tint.copy(alpha = 0.35f), shape)
+            .clip(RoundedCornerShape(12.dp))
+            .drawBehind { sketchBox(tint, 12.dp.toPx(), seed = 35, width = 1.4.dp.toPx()) }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
@@ -587,7 +510,7 @@ fun CompactButton(
     }
 }
 
-/** Input teks kaca: label kecil di atas, border menyala cyan saat fokus. */
+/** Input teks: label kecil di atas, bingkai gambar tangan yang menebal saat fokus. */
 @Composable
 fun ElegantTextField(
     value: String,
@@ -601,6 +524,13 @@ fun ElegantTextField(
     error: String? = null,
     secret: Boolean = false
 ) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val line = when {
+        error != null -> Danger
+        focused -> Ink
+        else -> BorderInput
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -619,20 +549,23 @@ fun ElegantTextField(
             isError = error != null,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            modifier = Modifier.fillMaxWidth(),
+            interactionSource = source,
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind { sketchBox(line, 14.dp.toPx(), seed = 41, width = if (focused) 2.dp.toPx() else 1.4.dp.toPx()) },
             enabled = enabled,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
                 disabledTextColor = TextSoft,
-                focusedContainerColor = Glass,
-                unfocusedContainerColor = Glass,
-                disabledContainerColor = Glass,
-                cursorColor = Accent,
-                focusedBorderColor = Accent,
-                unfocusedBorderColor = BorderInput,
-                disabledBorderColor = Border,
-                errorBorderColor = Danger
+                focusedContainerColor = Color(0x40FFFFFF),
+                unfocusedContainerColor = Color(0x40FFFFFF),
+                disabledContainerColor = Color(0x20FFFFFF),
+                cursorColor = Ink,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
+                disabledBorderColor = Color.Transparent,
+                errorBorderColor = Color.Transparent
             ),
             shape = InputShape,
             textStyle = LocalTextStyle.current.copy(color = TextPrimary, fontSize = 15.sp)
@@ -650,16 +583,17 @@ fun ElegantTextField(
 
 @Composable
 fun DividerLine() {
-    Box(
-        modifier = Modifier
+    Canvas(
+        Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .height(1.dp)
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, Border, Color.Transparent)))
-    )
+            .height(4.dp)
+    ) {
+        sketchLine(Border, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.4.dp.toPx(), 17, 1.dp.toPx())
+    }
 }
 
-/** Kartu status dengan titik berdenyut saat aktif. */
+/** Kartu status: lingkaran tinta dengan titik berwarna sesuai kondisi. */
 @Composable
 fun StatusIndicator(
     tone: Color,
@@ -667,20 +601,12 @@ fun StatusIndicator(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val ring by pulse.animateFloat(
-        initialValue = 0.15f, targetValue = 0.45f,
-        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
-        label = "ring"
-    )
-    GlassCard(modifier = modifier, glow = tone.copy(alpha = 0.5f)) {
+    GlassCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(CircleShape)
-                    .background(tone.copy(alpha = ring * 0.5f))
-                    .border(1.dp, tone.copy(alpha = 0.40f), CircleShape),
+                    .drawBehind { sketchBox(Ink, size.height, seed = 51, width = 1.6.dp.toPx()) },
                 contentAlignment = Alignment.Center
             ) {
                 Box(modifier = Modifier.size(14.dp).background(tone, CircleShape))

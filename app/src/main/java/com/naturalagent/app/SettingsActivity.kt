@@ -106,7 +106,7 @@ class SettingsActivity : ComponentActivity() {
 }
 
 private val DepthPresets = listOf(30, 60, 100, 150)
-private val CodeBg = Color(0x40000000)
+private val CodeBg = Color(0x142A2521)
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -199,7 +199,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     fun applyAndStart() {
         val port = portText.toIntOrNull()
         if (port == null || port !in 1024..65535) {
-            context.toast("Port harus 1024–65535")
+            toast(context, "Port harus 1024–65535")
             return
         }
         config.port = port
@@ -317,7 +317,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     CompactButton("Salin token", onClick = { copyText(context, "Token", token, sensitive = true) })
                     CompactButton("Buat baru", tint = Accent2, onClick = {
                         token = config.regenerateToken()
-                        context.toast("Token baru dibuat — klien lama terputus")
+                        toast(context, "Token baru dibuat — klien lama terputus")
                     })
                 }
             }
@@ -502,7 +502,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     aiConfig.baseUrl = aiBaseUrl
                     aiConfig.apiKey = aiApiKey
                     aiConfig.isEnabled = aiEnabled
-                    context.toast("Pengaturan AI tersimpan")
+                    toast(context, "Pengaturan AI tersimpan")
                 }
             )
         }
@@ -540,15 +540,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                             pinConfig.setPin(pinText)
                             pinConfig.enabled = true
                             pinText = ""
-                            context.toast("PIN disimpan")
+                            toast(context, "PIN disimpan")
                         } else {
-                            context.toast("PIN harus 6 digit")
+                            toast(context, "PIN harus 6 digit")
                         }
                     })
                     CompactButton("Hapus PIN", tint = Danger, onClick = {
                         pinConfig.clearPin()
                         pinEnabled = false
-                        context.toast("PIN dihapus")
+                        toast(context, "PIN dihapus")
                     })
                 }
             }
@@ -755,9 +755,8 @@ private fun claudeCodeCommand(endpoint: String, token: String): String =
         "  --header \"Authorization: Bearer $token\" \\\n" +
         "  --allow-http"
 
-// ── FIX #13: extension function agar tidak bentrok dengan toast() di file lain ──
-private fun Context.toast(message: String) {
-    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+private fun toast(context: Context, message: String) {
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
 private fun copyText(context: Context, label: String, text: String, sensitive: Boolean = false) {
@@ -769,5 +768,5 @@ private fun copyText(context: Context, label: String, text: String, sensitive: B
         }
     }
     cm.setPrimaryClip(clip)
-    if (Build.VERSION.SDK_INT < 33) context.toast("$label disalin")
+    if (Build.VERSION.SDK_INT < 33) toast(context, "$label disalin")
 }

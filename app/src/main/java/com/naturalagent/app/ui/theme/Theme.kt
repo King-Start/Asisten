@@ -1,17 +1,16 @@
 package com.naturalagent.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
-private val DarkColors = darkColorScheme(
+private val SketchColors = lightColorScheme(
     primary = Accent,
     onPrimary = OnAccent,
     secondary = Accent2,
     onSecondary = OnAccent,
     secondaryContainer = AccentSoft,
-    onSecondaryContainer = Color(0xFFCFE9F5),
+    onSecondaryContainer = TextPrimary,
     tertiary = Teal,
     onTertiary = OnAccent,
     background = Bg,
@@ -28,13 +27,13 @@ private val DarkColors = darkColorScheme(
     outline = Border,
     outlineVariant = Border,
     error = Danger,
-    onError = Color.White
+    onError = OnAccent
 )
 
 @Composable
 fun AgentkuTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkColors,
+        colorScheme = SketchColors,
         typography = Typography,
         content = content
     )

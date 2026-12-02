@@ -5,6 +5,13 @@ kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
 dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
 
+## Milestone 7 — Tampilan Sketsa (belum dikompilasi/diuji)
+
+- Tema diganti ke gaya gambar tangan: kertas krem berbutir, garis tinta bergoyang dua goresan, arsiran pensil, tanpa glow/3D.
+- Saklar (mati = diarsir, nyala = terisi tinta), checkbox, slider pensil, tombol, input, kartu, dan "Cara Kerja" semuanya digambar ulang
+  lewat `ui/Sketch.kt`; nama komponen & tanda tangannya tidak berubah sehingga semua layar ikut.
+- Warna teks default kini dipaksa tinta lewat `LocalContentColor` di `ScreenScaffold`.
+
 ## Milestone 6 — Tampilan Neon Glass (belum dikompilasi/diuji)
 
 - Tema baru: navy pekat + arang, kartu kaca tembus pandang, aksen cyan & ungu, saklar teal berpendar.

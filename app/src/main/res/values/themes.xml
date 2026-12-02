@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Agentku" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF070B16</item>
-        <item name="android:statusBarColor">#FF070B16</item>
-        <item name="android:navigationBarColor">#FF070B16</item>
+    <style name="Theme.Agentku" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF4ECDA</item>
+        <item name="android:statusBarColor">#FFF4ECDA</item>
+        <item name="android:navigationBarColor">#FFF4ECDA</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

@@ -2,30 +2,29 @@ package com.naturalagent.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Tema "Neon Glass": navy pekat + arang, kaca tembus pandang,
-// aksen cyan & ungu yang hanya menyala di elemen aktif.
-val Bg = Color(0xFF070B16)
-val BgDeep = Color(0xFF04070F)
-val Surface = Color(0xFF0E1423)
-val SurfaceHigh = Color(0xFF151D31)
-val Border = Color(0xFF263049)
-val BorderInput = Color(0xFF38456A)
-val TextPrimary = Color(0xFFE8EDFA)
-val TextMuted = Color(0xFF9AA6C4)
-val TextSoft = Color(0xFF6C7899)
+// Tema "Sketsa": kertas krem, tinta gelap lembut, arsiran pensil.
+// Nama konstanta dipertahankan agar semua layar tetap memakai nama yang sama.
+val Bg = Color(0xFFF4ECDA)          // kertas
+val BgDeep = Color(0xFFEBE1CB)
+val Surface = Color(0xFFF9F3E5)
+val SurfaceHigh = Color(0xFFEFE6D0)
+val Border = Color(0xFFB8AD98)      // garis pensil tipis
+val BorderInput = Color(0xFF6B6258)
+val TextPrimary = Color(0xFF2A2521) // tinta
+val TextMuted = Color(0xFF5E564D)
+val TextSoft = Color(0xFF8C8377)
 
-val Accent = Color(0xFF22D3EE)       // cyan
-val Accent2 = Color(0xFFA78BFA)      // ungu
-val Teal = Color(0xFF2DD4BF)         // toggle & status aktif
-val OnAccent = Color(0xFF03141A)
-val AccentSoft = Color(0xFF12293A)
+val Accent = Color(0xFF2A2521)      // tinta = aksen utama
+val Accent2 = Color(0xFF5E564D)
+val Teal = Color(0xFF2F6B58)        // hijau tinta, hanya untuk status aktif
+val OnAccent = Color(0xFFF4ECDA)
+val AccentSoft = Color(0xFFE6DCC4)
 
-val Danger = Color(0xFFFF7A90)
-val Warning = Color(0xFFFFC857)
+val Danger = Color(0xFF9B3B30)
+val Warning = Color(0xFF9A6A1C)
 val Success = Teal
 
-// Kaca: isi tipis putih + garis tepi yang memudar.
-val Glass = Color(0x0FFFFFFF)
-val GlassHigh = Color(0x1AFFFFFF)
-val GlassBorderTop = Color(0x38FFFFFF)
-val GlassBorderBottom = Color(0x0DFFFFFF)
+val Glass = Color(0x59FFFFFF)       // isi kartu: kertas sedikit lebih terang
+val GlassHigh = Color(0x80FFFFFF)
+val GlassBorderTop = Color(0xFF2A2521)
+val GlassBorderBottom = Color(0x662A2521)
