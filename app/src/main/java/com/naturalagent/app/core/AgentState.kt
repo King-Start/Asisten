@@ -46,6 +46,7 @@ object AgentState {
 
     fun addLog(line: String) {
         _log.update { (it + line).takeLast(50) }
+        AppLog.log("state", line)
     }
 
     fun setServerRunning(endpoint: String) {

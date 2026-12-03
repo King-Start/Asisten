@@ -24,6 +24,7 @@ class AgentAccessibilityService : AccessibilityService() {
         instance = this
         AgentState.setServiceConnected(true)
         AgentState.addLog("layanan tersambung")
+        FloatingOverlay.restore(this)
     }
 
     private val changeCounter = AtomicLong(0)
@@ -49,6 +50,7 @@ class AgentAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        FloatingOverlay.hideAll()
         instance = null
         AgentState.setServiceConnected(false)
         super.onDestroy()

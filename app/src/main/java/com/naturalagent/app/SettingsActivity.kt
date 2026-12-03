@@ -17,6 +17,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.naturalagent.app.agent.LlmClient
+import com.naturalagent.app.ui.SelectCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,24 +105,28 @@ import com.naturalagent.app.ui.theme.Warning
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.naturalagent.app.core.AppLog.init(this)
         setContent {
             AgentkuTheme {
-                SettingsScreen(onBack = { finish() })
+                SettingsRoot(initialRoute = intent.getStringExtra("route"), onExit = { finish() })
             }
         }
     }
 }
 
+enum class SettingsPart { Server, Ai, Pin }
+
 private val DepthPresets = listOf(30, 60, 100, 150)
 private val CodeBg = Color(0x142A2521)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, part: SettingsPart = SettingsPart.Server) {
     val context = LocalContext.current
     val config = remember { McpConfig(context) }
     val aiConfig = remember { AIConfig(context) }
     val pinConfig = remember { PinConfig(context) }
     val caps = remember { CapabilityConfig(context) }
+    val scope = rememberCoroutineScope()
 
     var enabled by remember { mutableStateOf(config.enabled) }
     var bindLan by remember { mutableStateOf(config.bindLan) }
@@ -244,10 +256,19 @@ fun SettingsScreen(onBack: () -> Unit) {
     val maskedToken = maskToken(token)
 
     ScreenScaffold(
-        title = "Pengaturan",
-        subtitle = "Kontrol perangkat lewat layanan aksesibilitas dan server MCP",
+        title = when (part) {
+            SettingsPart.Server -> "Server MCP"
+            SettingsPart.Ai -> "Mode Aplikasi"
+            SettingsPart.Pin -> "PIN & Sandi"
+        },
+        subtitle = when (part) {
+            SettingsPart.Server -> "Kontrol perangkat lewat layanan aksesibilitas dan server MCP"
+            SettingsPart.Ai -> "Pilih cara agentku terhubung ke layanan AI"
+            SettingsPart.Pin -> "Lindungi akses ke aplikasi"
+        },
         onBack = onBack
     ) {
+        if (part == SettingsPart.Server) {
         // ── Layanan aksesibilitas ──
         GlassCard(glow = if (accessActive) Teal else null) {
             Row(
@@ -460,8 +481,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
+        }
+        if (part == SettingsPart.Ai) {
         // ── Konfigurasi AI ──
         SectionLabel("Konfigurasi AI")
+        SelectCard(
+            "Gunakan API key sendiri (BYOK)",
+            "Permintaan langsung ke penyedia AI-mu. Butuh endpoint kompatibel OpenAI (chat/completions).",
+            selected = true
+        ) { }
         GlassCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -492,8 +520,33 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
             ElegantTextField(
                 value = aiApiKey, onValueChange = { aiApiKey = it },
-                label = "API Key", placeholder = "Masukkan API key Anda", secret = true
+                label = "API Key", placeholder = "Masukkan API key Anda", secret = true, revealable = true
             )
+            Text("Preset penyedia", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+                    Triple("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
+                    Triple("Anthropic", "https://api.anthropic.com/v1", "claude-3-5-haiku-latest"),
+                    Triple("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+                    Triple("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile")
+                ).forEach { (name, url, model) ->
+                    CompactButton(name, tint = TextMuted, onClick = { aiProvider = name; aiBaseUrl = url; aiModel = model })
+                }
+            }
+            CompactButton("Uji koneksi", onClick = {
+                aiConfig.provider = aiProvider; aiConfig.model = aiModel
+                aiConfig.baseUrl = aiBaseUrl; aiConfig.apiKey = aiApiKey
+                scope.launch {
+                    val msg = withContext(Dispatchers.IO) {
+                        try { "Berhasil: ${LlmClient(aiConfig).ping()}" } catch (e: Exception) { "Gagal: ${e.message}" }
+                    }
+                    toast(context, msg.take(200))
+                }
+            })
             PrimaryButton(
                 text = "Simpan Pengaturan AI",
                 onClick = {
@@ -507,6 +560,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
+        }
+        if (part == SettingsPart.Pin) {
         // ── PIN & Sandi ──
         SectionLabel("PIN & Sandi")
         GlassCard {
@@ -554,6 +609,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        }
+        if (part == SettingsPart.Server) {
         // ── Cara kerja ──
         SectionLabel("Cara Kerja")
         AiCard {
@@ -573,6 +630,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
+        }
         val version = remember {
             try { context.packageManager.getPackageInfo(context.packageName, 0).versionName } catch (e: Exception) { null }
         }

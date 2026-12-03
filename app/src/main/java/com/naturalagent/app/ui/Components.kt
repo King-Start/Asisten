@@ -32,6 +32,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -522,8 +525,10 @@ fun ElegantTextField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     error: String? = null,
-    secret: Boolean = false
+    secret: Boolean = false,
+    revealable: Boolean = false
 ) {
+    var shown by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val line = when {
@@ -535,12 +540,29 @@ fun ElegantTextField(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted,
-            modifier = Modifier.padding(start = 2.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextMuted,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+            if (revealable) {
+                Text(
+                    if (shown) "Sembunyikan" else "Lihat",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { shown = !shown }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
@@ -548,7 +570,7 @@ fun ElegantTextField(
             singleLine = singleLine,
             isError = error != null,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
             interactionSource = source,
             modifier = Modifier
                 .fillMaxWidth()
@@ -614,6 +636,141 @@ fun StatusIndicator(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = tone)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            }
+        }
+    }
+}
+
+
+// ───────────────────────── Baris & pilihan ─────────────────────────
+
+/** Baris menu besar dengan panah, seperti daftar pengaturan. */
+@Composable
+fun NavRow(
+    title: String,
+    subtitle: String,
+    badge: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .alpha(if (enabled) 1f else 0.5f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                if (badge != null) Pill(badge, TextMuted)
+            }
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        }
+        Text("→", fontSize = 20.sp, color = TextMuted, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+/** Kartu pilihan tunggal: bingkai menebal + tanda centang saat terpilih. */
+@Composable
+fun SelectCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) GlassHigh2 else Glass)
+            .drawBehind {
+                sketchBox(Ink, 18.dp.toPx(), seed = 61, width = if (selected) 2.2.dp.toPx() else 1.2.dp.toPx())
+            }
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier.padding(start = 12.dp).size(26.dp).background(Ink, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(12.dp)) {
+                    val w = size.width
+                    val sw = 2.2.dp.toPx()
+                    drawLine(Bg, Offset(w * 0.05f, w * 0.55f), Offset(w * 0.4f, w * 0.9f), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(Bg, Offset(w * 0.4f, w * 0.9f), Offset(w * 0.98f, w * 0.1f), strokeWidth = sw, cap = StrokeCap.Round)
+                }
+            }
+        }
+    }
+}
+
+private val GlassHigh2 = Color(0x99FFFFFF)
+
+@Composable
+fun RadioDot(selected: Boolean, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(22.dp).drawBehind { sketchBox(Ink, size.height, seed = 71, width = 1.6.dp.toPx()) },
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) Box(Modifier.size(10.dp).background(Ink, CircleShape))
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+    }
+}
+
+/** Kolom pilihan dropdown: [options] berisi pasangan (nilai, label). */
+@Composable
+fun DropdownField(
+    label: String,
+    value: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = TextMuted, modifier = Modifier.padding(start = 2.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(InputShape)
+                    .background(Color(0x40FFFFFF))
+                    .drawBehind { sketchBox(BorderInput, 14.dp.toPx(), seed = 81, width = 1.4.dp.toPx()) }
+                    .clickable(role = Role.DropdownList) { open = true }
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    options.firstOrNull { it.first == value }?.second ?: value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("▾", color = TextMuted)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (v, l) ->
+                    DropdownMenuItem(text = { Text(l) }, onClick = { onSelect(v); open = false })
+                }
             }
         }
     }

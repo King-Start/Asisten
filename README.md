@@ -5,6 +5,15 @@ kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
 dari peta recon; tidak ada kode/aset/teks milik aplikasi asli yang disalin.
 
+## Milestone 8 — Fitur dari zerotap v70 (belum dikompilasi/diuji)
+
+- **Obrolan Agen** (`ChatActivity`, `agent/ChatStore.kt`): loop LLM → tool → LLM lewat endpoint kompatibel OpenAI (BYOK).
+  Berjalan di latar, bisa dihentikan, menampilkan daftar aksi, input suara (SpeechRecognizer), konfirmasi aksi sensitif.
+- **Pengaturan** jadi hub: Mode Aplikasi (preset OpenAI/Gemini/Anthropic/OpenRouter/Groq + uji koneksi), Penampilan,
+  Agen, Memori, Modul & MCP (Cuaca, Kalender, Pencarian Web), Suara, Server MCP, PIN, Aksi Cepat, Orientasi, Log diagnostik.
+- **Tombol mengambang** + kartu hasil tugas lewat overlay layanan aksesibilitas (`service/FloatingOverlay.kt`), 5 gaya.
+- Belum ada: akun/cloud/paket, font/aksen/glow/maskot, modul MCP eksternal, model VOSK & kata bangun, pendaftaran sebagai asisten digital.
+
 ## Milestone 7 — Tampilan Sketsa (belum dikompilasi/diuji)
 
 - Tema diganti ke gaya gambar tangan: kertas krem berbutir, garis tinta bergoyang dua goresan, arsiran pensil, tanpa glow/3D.

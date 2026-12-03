@@ -115,6 +115,9 @@ fun HomeScreen() {
             }
 
             SectionLabel("Fitur")
+            FeatureCard("💬", "Obrolan Agen", "Beri perintah lewat teks atau suara, agen mengoperasikan ponselmu") {
+                context.startActivity(Intent(context, ChatActivity::class.java))
+            }
             FeatureCard("🌿", "Tugas Terjadwal", "Kirim pesan, posting, atau alur kustom sesuai jam") {
                 context.startActivity(Intent(context, AutomationActivity::class.java))
             }
@@ -123,7 +126,7 @@ fun HomeScreen() {
                 context.startActivity(Intent(context, AutoReplyActivity::class.java))
             }
             DividerLine()
-            FeatureCard("🔌", "Server MCP & Baca Layar", "Kontrol dari klien MCP, izin & alat tambahan, kedalaman baca layar") {
+            FeatureCard("⚙️", "Pengaturan", "Mode AI, penampilan, agen, memori, modul, suara, server MCP, log") {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
 
