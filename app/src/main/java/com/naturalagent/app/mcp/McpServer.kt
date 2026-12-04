@@ -319,6 +319,8 @@ class McpServer(
         const val INSTRUCTIONS =
             "Controls an Android phone through accessibility. Start with get_device_status, then " +
                 "get_screen_state. Prefer click_node (nid from get_screen_state) over click_text or tap. " +
-                "After every action, read the screen again before deciding the next step."
+                "After every action, read the screen again before deciding the next step. " +
+                "analyze_screen_with_ai sends visible screen text to the AI provider configured by the user " +
+                "and returns a recommendation only; it does not execute that recommendation."
     }
 }

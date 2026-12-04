@@ -71,7 +71,10 @@ object StepSpecs {
             listOf(
                 FieldSpec("text", "Teks di layar", FieldKind.TEXT),
                 FieldSpec("exact", "Harus sama persis", FieldKind.CHOICE, listOf("tidak", "ya"), "tidak", optional = true),
-                FieldSpec("skip_editable", "Abaikan kolom input", FieldKind.CHOICE, listOf("tidak", "ya"), "tidak", optional = true)
+                FieldSpec("skip_editable", "Abaikan kolom input", FieldKind.CHOICE, listOf("tidak", "ya"), "tidak", optional = true),
+                FieldSpec("timeout_ms", "Timeout pencarian (ms)", FieldKind.NUMBER, default = "8000", optional = true),
+                FieldSpec("fallback_x", "X cadangan (opsional)", FieldKind.NUMBER, optional = true),
+                FieldSpec("fallback_y", "Y cadangan (opsional)", FieldKind.NUMBER, optional = true)
             ), "Layar", "👆"
         ),
         StepSpec(

@@ -9,15 +9,17 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -26,39 +28,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naturalagent.app.core.AgentState
 import com.naturalagent.app.service.AgentAccessibilityService
-import com.naturalagent.app.ui.AppCard
 import com.naturalagent.app.ui.DividerLine
-import com.naturalagent.app.ui.EmojiBadge
 import com.naturalagent.app.ui.PrimaryButton
 import com.naturalagent.app.ui.ScreenScaffold
 import com.naturalagent.app.ui.SecondaryButton
 import com.naturalagent.app.ui.SectionLabel
-import com.naturalagent.app.ui.StatusIndicator
+import com.naturalagent.app.ui.NavRow
 import com.naturalagent.app.ui.theme.AgentkuTheme
 import com.naturalagent.app.ui.theme.Danger
 import com.naturalagent.app.ui.theme.Success
 import com.naturalagent.app.ui.theme.TextMuted
-import com.naturalagent.app.ui.theme.TextSoft
 import com.naturalagent.app.ui.theme.Warning
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            AgentkuTheme {
-                HomeScreen()
-            }
+            AgentkuTheme { HomeScreen() }
         }
     }
 }
@@ -66,9 +60,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HomeScreen() {
     val context = LocalContext.current
-    var enabled by remember {
-        mutableStateOf(AgentAccessibilityService.isEnabledByUser(context))
-    }
+    var enabled by remember { mutableStateOf(AgentAccessibilityService.isEnabledByUser(context)) }
     val connected by AgentState.serviceConnected.collectAsStateWithLifecycle()
     val snapshot by AgentState.lastSnapshot.collectAsStateWithLifecycle()
     val log by AgentState.log.collectAsStateWithLifecycle()
@@ -84,117 +76,103 @@ fun HomeScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val active = enabled && connected
+    val statusColor = if (active) Success else if (enabled) Warning else Danger
+    val statusTitle = if (active) "Layanan aktif" else if (enabled) "Menunggu layanan" else "Layanan belum aktif"
+    val statusBody = if (active) "Siap menerima perintah" else if (enabled) "Kembali dari pengaturan untuk menyambungkan" else "Aktifkan aksesibilitas untuk mengendalikan perangkat"
+
     ScreenScaffold(
         title = "NaturalAgent",
-        subtitle = "Kontrol perangkat natural, tugas terjadwal, dan auto-balas",
-        content = {
-            StatusIndicator(
-                tone = if (enabled && connected) Success else if (enabled) Warning else Danger,
-                title = if (enabled && connected) "Aktif" else if (enabled) "Menunggu layanan" else "Belum aktif",
-                subtitle = if (enabled && connected) "Siap menerima perintah AI" else if (enabled) "Aktif di sistem, belum terhubung" else "Aktifkan aksesibilitas untuk mulai"
-            )
-
-            if (!enabled && Build.VERSION.SDK_INT >= 33) {
-                AppCard {
-                    Text(
-                        "Buka Info aplikasi → menu ⋮ → \"Izinkan pengaturan terbatas\", lalu aktifkan kembali.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted
-                    )
-                }
-            }
-
-            if (enabled) {
-                SecondaryButton("Buka pengaturan aksesibilitas", onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                })
-            } else {
-                PrimaryButton("Aktifkan aksesibilitas", onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                })
-            }
-
-            SectionLabel("Fitur")
-            FeatureCard("💬", "Obrolan Agen", "Beri perintah lewat teks atau suara, agen mengoperasikan ponselmu") {
-                context.startActivity(Intent(context, ChatActivity::class.java))
-            }
-            FeatureCard("🌿", "Tugas Terjadwal", "Kirim pesan, posting, atau alur kustom sesuai jam") {
-                context.startActivity(Intent(context, AutomationActivity::class.java))
-            }
-            DividerLine()
-            FeatureCard("🤖", "Auto-balas", "Balas pesan masuk otomatis dengan aturan") {
-                context.startActivity(Intent(context, AutoReplyActivity::class.java))
-            }
-            DividerLine()
-            FeatureCard("⚙️", "Pengaturan", "Mode AI, penampilan, agen, memori, modul, suara, server MCP, log") {
-                context.startActivity(Intent(context, SettingsActivity::class.java))
-            }
-
-            SectionLabel("Uji Coba")
-            AppCard {
-                SecondaryButton(
-                    "Baca layar (3 detik)",
-                    enabled = connected,
-                    onClick = {
-                        AgentState.addLog("membaca layar dalam 3 detik — pindah ke aplikasi lain")
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            AgentAccessibilityService.instance?.readScreen()
-                                ?: AgentState.addLog("layanan belum aktif")
-                        }, 3000)
-                    }
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton(
-                        "Home",
-                        enabled = connected,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_HOME)
-                        }
-                    )
-                    SecondaryButton(
-                        "Back",
-                        enabled = connected,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_BACK)
-                        }
-                    )
-                }
-                snapshot?.let { snap ->
-                    Text(snap.summary, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                    Text(
-                        snap.tree,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 12
-                    )
-                }
-            }
-
-            SectionLabel("Catatan")
-            AppCard {
-                if (log.isEmpty()) {
-                    Text("Belum ada aktivitas.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                }
-                log.takeLast(6).forEach { line ->
-                    Text(line, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                }
+        subtitle = "Asisten perangkat, otomasi, dan auto-balas"
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(Modifier.size(10.dp).background(statusColor, CircleShape))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(statusTitle, style = MaterialTheme.typography.titleMedium, color = statusColor)
+                Text(statusBody, style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
         }
-    )
-}
 
-@Composable
-private fun FeatureCard(emoji: String, title: String, subtitle: String, onClick: () -> Unit) {
-    AppCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            EmojiBadge(emoji)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSoft)
+        if (!enabled && Build.VERSION.SDK_INT >= 33) {
+            Text(
+                "Jika akses diblokir: Info aplikasi → menu ⋮ → Izinkan pengaturan terbatas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
+        }
+        if (enabled) {
+            SecondaryButton("Buka pengaturan aksesibilitas", onClick = {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            })
+        } else {
+            PrimaryButton("Aktifkan aksesibilitas", onClick = {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            })
+        }
+
+        SectionLabel("Menu")
+        NavRow("Obrolan Agen", "Beri perintah lewat teks atau suara; agen membaca layar") {
+            context.startActivity(Intent(context, ChatActivity::class.java))
+        }
+        DividerLine()
+        NavRow("Tugas", "Buat, jadwalkan, dan jalankan alur pada aplikasi lain") {
+            context.startActivity(Intent(context, AutomationActivity::class.java))
+        }
+        DividerLine()
+        NavRow("Auto-balas", "Balas notifikasi masuk menggunakan aturan yang Anda atur") {
+            context.startActivity(Intent(context, AutoReplyActivity::class.java))
+        }
+        DividerLine()
+        NavRow("Pengaturan", "AI, kemampuan, tampilan, suara, dan server MCP") {
+            context.startActivity(Intent(context, SettingsActivity::class.java))
+        }
+
+        SectionLabel("Uji perangkat")
+        SecondaryButton(
+            "Baca layar dalam 3 detik",
+            enabled = connected,
+            onClick = {
+                AgentState.addLog("membaca layar dalam 3 detik — pindah ke aplikasi lain")
+                Handler(Looper.getMainLooper()).postDelayed({
+                    AgentAccessibilityService.instance?.readScreen()
+                        ?: AgentState.addLog("layanan belum aktif")
+                }, 3000)
             }
-            Text("›", color = TextMuted, fontSize = 28.sp)
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(
+                enabled = connected,
+                modifier = Modifier.weight(1f),
+                onClick = { AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_HOME) }
+            ) { Text("Beranda sistem") }
+            TextButton(
+                enabled = connected,
+                modifier = Modifier.weight(1f),
+                onClick = { AgentAccessibilityService.instance?.pressKey(AgentAccessibilityService.KEY_BACK) }
+            ) { Text("Kembali") }
+        }
+        snapshot?.let { snap ->
+            Text(snap.summary, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            Text(
+                snap.tree,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                maxLines = 10
+            )
+        }
+
+        SectionLabel("Aktivitas terbaru")
+        if (log.isEmpty()) {
+            Text("Belum ada aktivitas.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        } else {
+            log.takeLast(5).forEachIndexed { index, line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                if (index < log.takeLast(5).lastIndex) DividerLine()
+            }
         }
     }
 }

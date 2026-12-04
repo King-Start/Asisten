@@ -1,15 +1,19 @@
 package com.naturalagent.app.automation
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Activity
 import android.app.KeyguardManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
@@ -30,6 +34,8 @@ object AutomationRunner {
 
     private val executor = Executors.newSingleThreadExecutor()
     private const val CHANNEL_ID = "automation_result"
+    private const val UNLOCK_CHANNEL_ID = "automation_unlock"
+    private const val UNLOCK_TIMEOUT_MS = 5 * 60 * 1000L
 
     fun runAsync(context: Context, id: String) {
         val app = context.applicationContext
@@ -51,20 +57,11 @@ object AutomationRunner {
     }
 
     private fun run(app: Context, a: Automation) {
-        val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
-        @Suppress("DEPRECATION")
-        val wl = pm.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-            "agentku:automation"
-        )
-        wl.acquire(10 * 60 * 1000L)
         var status = ""
         try {
             status = execute(app, a)
         } catch (e: Exception) {
             status = "Gagal: ${e.message ?: e.javaClass.simpleName}"
-        } finally {
-            if (wl.isHeld) wl.release()
         }
         AutomationStore.recordRun(app, a.id, System.currentTimeMillis(), status)
         AgentState.addLog("tugas \"${a.name}\": $status")
@@ -74,17 +71,109 @@ object AutomationRunner {
     private fun execute(app: Context, a: Automation): String {
         val service = waitForService(15_000L)
             ?: return "Gagal: layanan aksesibilitas agentku tidak aktif"
-        prepareDevice(app, service)?.let { return "Gagal: $it" }
+        prepareForAutomation(app, service, a)?.let { return it }
 
-        val vars = HashMap<String, String>()
-        a.steps.forEachIndexed { i, step ->
-            AgentState.addLog("tugas \"${a.name}\": langkah ${i + 1} ${step.type}")
-            val out = runStep(app, service, step, vars)
-            if (out.isError) {
-                return "Gagal di langkah ${i + 1} (${StepSpecs.title(step.type)}): ${out.text}"
+        val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        @Suppress("DEPRECATION")
+        val wl = pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+            "agentku:automation"
+        )
+        try {
+            wl.acquire(10 * 60 * 1000L)
+            val vars = HashMap<String, String>()
+            a.steps.forEachIndexed { i, step ->
+                AgentState.addLog("tugas \"${a.name}\": langkah ${i + 1} ${step.type}")
+                val out = runStep(app, service, step, vars)
+                if (out.isError) {
+                    return "Gagal di langkah ${i + 1} (${StepSpecs.title(step.type)}): ${out.text}"
+                }
             }
+            return "Selesai"
+        } finally {
+            if (wl.isHeld) wl.release()
         }
-        return "Selesai"
+    }
+
+    /** Waits for Android to confirm a manual unlock; NaturalAgent never handles credentials. */
+    private fun prepareForAutomation(
+        app: Context,
+        service: AgentAccessibilityService,
+        automation: Automation
+    ): String? {
+        val initialError = prepareDevice(app, service) ?: return null
+        val km = app.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isDeviceSecure || !km.isKeyguardLocked) return "Gagal: $initialError"
+
+        AgentState.addLog("tugas \"${automation.name}\" dijeda: menunggu pengguna membuka kunci perangkat")
+        val unlocked = waitForManualUnlock(app, automation, km)
+        if (!unlocked) {
+            return "Dijeda: perangkat belum dibuka manual dalam 5 menit. Buka kunci lalu jalankan ulang tugas."
+        }
+        return prepareDevice(app, service)?.let { "Gagal setelah perangkat dibuka: $it" }
+    }
+
+    private fun waitForManualUnlock(
+        app: Context,
+        automation: Automation,
+        keyguard: KeyguardManager
+    ): Boolean {
+        if (!keyguard.isKeyguardLocked) return true
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val notificationId = automation.id.hashCode() xor 0x554E4C
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UNLOCK_CHANNEL_ID,
+                "Perlu membuka kunci perangkat",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE }
+        )
+        val openApp = PendingIntent.getActivity(
+            app,
+            notificationId,
+            Intent(app, AutomationUnlockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(app, UNLOCK_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Buka kunci perangkat untuk melanjutkan")
+            .setContentText("Buka kunci secara manual dengan metode biasa. NaturalAgent tidak menerima PIN atau pola.")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Buka kunci layar secara manual dengan PIN, pola, sandi, biometrik, atau metode biasa. " +
+                        "NaturalAgent tidak membaca, menyimpan, atau mengetik kredensial. Tugas akan dilanjutkan otomatis."
+                )
+            )
+            .setContentIntent(openApp)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        try {
+            nm.notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            AgentState.addLog("izin notifikasi ditolak; menunggu pembukaan kunci manual tanpa notifikasi")
+        }
+
+        val deadline = SystemClock.uptimeMillis() + UNLOCK_TIMEOUT_MS
+        return try {
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (!keyguard.isKeyguardLocked) {
+                    AgentState.addLog("perangkat sudah dibuka pengguna; tugas dilanjutkan")
+                    return true
+                }
+                Thread.sleep(1000L)
+            }
+            false
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } finally {
+            nm.cancel(notificationId)
+        }
     }
 
     fun waitForService(timeoutMs: Long): AgentAccessibilityService? {
@@ -106,8 +195,12 @@ object AutomationRunner {
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                 "agentku:wake"
             )
-            wl.acquire(60_000L)
-            Thread.sleep(1200)
+            try {
+                wl.acquire(60_000L)
+                Thread.sleep(1200)
+            } finally {
+                if (wl.isHeld) wl.release()
+            }
         }
         if (!pm.isInteractive) return "layar tidak mau menyala"
         if (km.isKeyguardLocked) {
@@ -132,13 +225,26 @@ object AutomationRunner {
     private fun expand(text: String, vars: Map<String, String>): String =
         text.replace(StepSpecs.VAR_COPIED, vars["salinan"].orEmpty())
 
-    fun retry(timeoutMs: Long, block: () -> ToolOutput): ToolOutput {
-        val end = SystemClock.uptimeMillis() + timeoutMs
-        var last = block()
-        while (last.isError && SystemClock.uptimeMillis() < end) {
-            Thread.sleep(700)
-            last = block()
-        }
+    /** Polls immediately, then at a bounded interval until success or a monotonic deadline. */
+    fun retry(timeoutMs: Long, intervalMs: Long = 300L, block: () -> ToolOutput): ToolOutput {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs.coerceAtLeast(0L)
+        var last: ToolOutput
+        do {
+            last = try {
+                block()
+            } catch (e: Exception) {
+                ToolOutput.error(e.message ?: e.javaClass.simpleName)
+            }
+            if (!last.isError) return last
+            val remaining = deadline - SystemClock.uptimeMillis()
+            if (remaining <= 0L) break
+            try {
+                Thread.sleep(minOf(intervalMs.coerceAtLeast(50L), remaining))
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return ToolOutput.error("polling dihentikan")
+            }
+        } while (SystemClock.uptimeMillis() <= deadline)
         return last
     }
 
@@ -160,14 +266,24 @@ object AutomationRunner {
                 r
             }
             "open_url" -> openUrl(s, v("url"), p["package"].orEmpty())
-            "share_text" -> share(s, p["package"].orEmpty(), v("text"), null, null)
-            "share_media" -> share(s, p["package"].orEmpty(), v("text"), p["uri"], p["mime"])
+            "share_text" -> share(app, s, p["package"].orEmpty(), v("text"), null, null)
+            "share_media" -> share(app, s, p["package"].orEmpty(), v("text"), p["uri"], p["mime"])
             "click_text" -> {
-                val r = retry(8000) {
+                val timeout = num("timeout_ms", 8000).coerceIn(0, 60_000)
+                val r = retry(timeout) {
                     AgentActions.clickTextAny(s, v("text"), 0, yes("exact"), yes("skip_editable"))
                 }
-                if (!r.isError) Thread.sleep(700)
-                r
+                if (!r.isError) {
+                    Thread.sleep(700)
+                    r
+                } else {
+                    val x = p["fallback_x"]?.toIntOrNull()
+                    val y = p["fallback_y"]?.toIntOrNull()
+                    if (x != null && y != null && x >= 0 && y >= 0) {
+                        AgentState.addLog("target teks tidak ditemukan; mencoba koordinat cadangan $x,$y")
+                        AgentActions.tap(s, x, y)
+                    } else r
+                }
             }
             "focus_input" -> retry(6000) { AgentActions.focusInput(s) }
             "tap" -> AgentActions.tap(s, num("x", -1).toInt(), num("y", -1).toInt())
@@ -248,6 +364,7 @@ object AutomationRunner {
     }
 
     private fun share(
+        app: Context,
         s: AgentAccessibilityService,
         pkg: String,
         text: String,
@@ -255,22 +372,13 @@ object AutomationRunner {
         mime: String?
     ): ToolOutput {
         if (pkg.isBlank()) return ToolOutput.error("aplikasi tujuan belum dipilih")
-        val intent = Intent(Intent.ACTION_SEND)
-            .setPackage(pkg)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (!uri.isNullOrBlank()) {
-            intent.type = mime?.takeIf { it.isNotBlank() } ?: "*/*"
-            intent.putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
-        } else {
-            intent.type = "text/plain"
-        }
-        if (text.isNotBlank()) intent.putExtra(Intent.EXTRA_TEXT, text)
         return try {
-            s.startActivity(intent)
+            val share = MediaShareHelper.build(app, pkg, text, uri, mime)
+            s.startActivity(share.intent)
             settle(s)
-            ToolOutput.ok("dibagikan ke $pkg")
+            ToolOutput.ok(if (share.sharedUri != null) "media dibagikan ke $pkg; caption disalin ke clipboard" else "teks dibagikan ke $pkg")
         } catch (e: Exception) {
-            ToolOutput.error("gagal membagikan ke $pkg (aplikasi tidak menerima jenis ini?): ${e.message ?: e.javaClass.simpleName}")
+            ToolOutput.error("gagal membagikan ke $pkg: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -326,5 +434,35 @@ object AutomationRunner {
         } catch (_: SecurityException) {
             // izin notifikasi ditolak: abaikan
         }
+    }
+}
+
+/** Hands authentication to Android's system UI; this app never receives the PIN or pattern. */
+class AutomationUnlockActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        @Suppress("DEPRECATION")
+        window.addFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        )
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (!keyguard.isKeyguardLocked) {
+            finish()
+            return
+        }
+        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() {
+                finish()
+            }
+
+            override fun onDismissCancelled() {
+                finish()
+            }
+
+            override fun onDismissError() {
+                finish()
+            }
+        })
     }
 }

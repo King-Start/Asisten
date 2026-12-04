@@ -135,35 +135,69 @@ object AgentActions {
         exact: Boolean,
         skipEditable: Boolean = false
     ): ToolOutput {
+        if (text.isBlank()) return ToolOutput.error("label yang dicari kosong")
         val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        val matches = ArrayList<AccessibilityNodeInfo>()
         try {
-            val matches = root.findAccessibilityNodeInfosByText(text)
-                .filter { it.isVisibleToUser && (!skipEditable || !it.isEditable) }
-                .filter {
-                    !exact ||
-                        it.text?.toString().equals(text, ignoreCase = true) ||
-                        it.contentDescription?.toString().equals(text, ignoreCase = true)
+            var visited = 0
+            fun walk(node: AccessibilityNodeInfo, depth: Int) {
+                if (visited++ >= 2500 || depth > 50 || !node.isVisibleToUser) return
+                val labels = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                    .filter { it.isNotBlank() }
+                val found = labels.any { label ->
+                    if (exact) label.equals(text, ignoreCase = true)
+                    else label.contains(text, ignoreCase = true)
                 }
-            if (matches.isEmpty()) return ToolOutput.error("tidak ada elemen terlihat dengan teks \"$text\"")
+                if (found && node.isEnabled && (!skipEditable || !node.isEditable)) {
+                    matches.add(AccessibilityNodeInfo.obtain(node))
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    try { walk(child, depth + 1) } finally { child.recycle() }
+                }
+            }
+            walk(root, 0)
+            if (matches.isEmpty()) return ToolOutput.error("tidak ada elemen terlihat dengan teks/deskripsi \"$text\"")
             if (index !in matches.indices) {
                 return ToolOutput.error("index $index di luar jangkauan (${matches.size} elemen cocok)")
             }
             val target = matches[index]
-
-            var node: AccessibilityNodeInfo? = target
+            val bounds = Rect()
+            target.getBoundsInScreen(bounds)
+            var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(target)
             var hops = 0
-            while (node != null && !node.isClickable && hops < 8) {
-                node = node.parent
+            while (candidate != null && !candidate.isClickable && hops < 8) {
+                val parent = candidate.parent
+                candidate.recycle()
+                candidate = parent
                 hops++
             }
-            if (node != null && node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                return ToolOutput.ok("klik \"$text\" (${matches.size} cocok, index $index)")
+            val clicked = candidate?.let {
+                val ok = it.isClickable && it.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                it.recycle()
+                ok
+            } ?: false
+            if (clicked) return ToolOutput.ok("klik \"$text\" (${matches.size} cocok, index $index)")
+            // Cadangan: gestur di tengah node. Untuk label anak dari tombol ikon, pakai bounds tombol induk.
+            val clickBounds = Rect(bounds)
+            var parent = target.parent
+            var parentHops = 0
+            while (parent != null && parentHops < 8) {
+                if (parent.isClickable) {
+                    parent.getBoundsInScreen(clickBounds)
+                    parent.recycle()
+                    parent = null
+                    break
+                }
+                val next = parent.parent
+                parent.recycle()
+                parent = next
+                parentHops++
             }
-            // cadangan: tap di tengah elemen
-            val r = Rect()
-            target.getBoundsInScreen(r)
-            return tap(s, r.centerX(), r.centerY())
+            parent?.recycle()
+            return tap(s, clickBounds.centerX(), clickBounds.centerY())
         } finally {
+            matches.forEach { runCatching { it.recycle() } }
             root.recycle()
         }
     }
@@ -187,10 +221,16 @@ object AgentActions {
 
     private fun findFirstEditable(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
         if (depth > 40) return null
-        if (node.isEditable && node.isVisibleToUser && node.isEnabled) return node
+        if (node.isEditable && node.isVisibleToUser && node.isEnabled) {
+            return AccessibilityNodeInfo.obtain(node)
+        }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val found = findFirstEditable(child, depth + 1)
+            val found = try {
+                findFirstEditable(child, depth + 1)
+            } finally {
+                child.recycle()
+            }
             if (found != null) return found
         }
         return null
@@ -199,15 +239,18 @@ object AgentActions {
     /** Mengklik kolom input pertama yang terlihat supaya siap diketik. */
     fun focusInput(s: AccessibilityService): ToolOutput {
         val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        var target: AccessibilityNodeInfo? = null
         try {
-            val target = findFirstEditable(root, 0)
+            val editable = findFirstEditable(root, 0)
                 ?: return ToolOutput.error("tidak ada kolom input yang terlihat")
-            val clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            val focused = target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            target = editable
+            val clicked = editable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val focused = editable.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             Thread.sleep(400)
             return if (clicked || focused) ToolOutput.ok("kolom input difokuskan")
             else ToolOutput.error("aplikasi menolak fokus ke kolom input")
         } finally {
+            target?.recycle()
             root.recycle()
         }
     }
@@ -250,26 +293,31 @@ object AgentActions {
 
     fun scroll(s: AccessibilityService, forward: Boolean): ToolOutput {
         val root = s.rootInActiveWindow ?: return ToolOutput.error("tidak ada jendela aktif")
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        var best: AccessibilityNodeInfo? = null
         try {
-            var best: AccessibilityNodeInfo? = null
             var bestArea = -1L
-            val stack = ArrayDeque<AccessibilityNodeInfo>()
-            stack.addLast(root)
+            stack.addLast(AccessibilityNodeInfo.obtain(root))
             var visited = 0
             val r = Rect()
             while (stack.isNotEmpty() && visited < 2000) {
                 val n = stack.removeLast()
-                visited++
-                if (n.isScrollable && n.isVisibleToUser) {
-                    n.getBoundsInScreen(r)
-                    val area = r.width().toLong() * r.height().toLong()
-                    if (area > bestArea) {
-                        bestArea = area
-                        best = n
+                try {
+                    visited++
+                    if (n.isScrollable && n.isVisibleToUser) {
+                        n.getBoundsInScreen(r)
+                        val area = r.width().toLong() * r.height().toLong()
+                        if (area > bestArea) {
+                            bestArea = area
+                            best?.recycle()
+                            best = AccessibilityNodeInfo.obtain(n)
+                        }
                     }
-                }
-                for (i in 0 until n.childCount) {
-                    n.getChild(i)?.let { stack.addLast(it) }
+                    for (i in 0 until n.childCount) {
+                        n.getChild(i)?.let { stack.addLast(it) }
+                    }
+                } finally {
+                    n.recycle()
                 }
             }
             val target = best ?: return ToolOutput.error("tidak ada elemen yang bisa di-scroll di layar")
@@ -281,6 +329,8 @@ object AgentActions {
                 ToolOutput.error("tidak bisa scroll lagi ke arah itu (mungkin sudah di ujung)")
             }
         } finally {
+            while (stack.isNotEmpty()) runCatching { stack.removeLast().recycle() }
+            best?.recycle()
             root.recycle()
         }
     }
@@ -294,45 +344,68 @@ object AgentActions {
             null, "nid $nid tidak dikenal. Panggil get_screen_state dulu, lalu pakai nid dari hasilnya."
         )
         val root = s.rootInActiveWindow ?: return Resolved(null, "tidak ada jendela aktif")
-        if (root.packageName?.toString() != ref.pkg) {
-            return Resolved(null, "aplikasi di layar sudah berganti. Panggil get_screen_state lagi.")
+        var node: AccessibilityNodeInfo? = null
+        try {
+            if (root.packageName?.toString() != ref.pkg) {
+                return Resolved(null, "aplikasi di layar sudah berganti. Panggil get_screen_state lagi.")
+            }
+            node = AccessibilityNodeInfo.obtain(root)
+            for (idx in ref.path) {
+                val parent = node ?: return Resolved(null, "layar sudah berubah (nid $nid hilang). Panggil get_screen_state lagi.")
+                val child = parent.getChild(idx)
+                parent.recycle()
+                node = null
+                if (child == null) {
+                    return Resolved(null, "layar sudah berubah (nid $nid hilang). Panggil get_screen_state lagi.")
+                }
+                node = child
+            }
+            val resolvedNode = node ?: return Resolved(null, "elemen nid $nid tidak ditemukan")
+            val bounds = Rect()
+            resolvedNode.getBoundsInScreen(bounds)
+            val sameClass = resolvedNode.className?.toString() == ref.className
+            val sameText = resolvedNode.text?.toString() == ref.text &&
+                resolvedNode.contentDescription?.toString() == ref.desc
+            if (!sameClass || !(sameText || bounds == ref.bounds)) {
+                return Resolved(null, "elemen nid $nid sudah berubah. Panggil get_screen_state lagi.")
+            }
+            node = null // Ownership transfers to the caller.
+            return Resolved(resolvedNode, null)
+        } finally {
+            node?.recycle()
+            root.recycle()
         }
-        var node: AccessibilityNodeInfo = root
-        for (idx in ref.path) {
-            node = node.getChild(idx)
-                ?: return Resolved(null, "layar sudah berubah (nid $nid hilang). Panggil get_screen_state lagi.")
-        }
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
-        val sameClass = node.className?.toString() == ref.className
-        val sameText = node.text?.toString() == ref.text && node.contentDescription?.toString() == ref.desc
-        if (!sameClass || !(sameText || bounds == ref.bounds)) {
-            return Resolved(null, "elemen nid $nid sudah berubah. Panggil get_screen_state lagi.")
-        }
-        return Resolved(node, null)
     }
 
     fun clickNode(s: AccessibilityService, nid: Int, long: Boolean): ToolOutput {
         val resolved = resolveNode(s, nid)
         val node = resolved.node ?: return ToolOutput.error(resolved.error ?: "elemen tidak ditemukan")
-        val wanted = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
-        var target: AccessibilityNodeInfo? = node
-        var hops = 0
-        while (target != null && hops < 8) {
-            val can = if (long) target.isLongClickable else target.isClickable
-            if (can) {
-                if (target.performAction(wanted)) {
-                    return ToolOutput.ok((if (long) "klik tahan" else "klik") + " elemen nid $nid")
+        var target: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+        try {
+            val wanted = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+            var hops = 0
+            while (target != null && hops < 8) {
+                val current = target
+                val can = if (long) current.isLongClickable else current.isClickable
+                if (can) {
+                    if (current.performAction(wanted)) {
+                        return ToolOutput.ok((if (long) "klik tahan" else "klik") + " elemen nid $nid")
+                    }
+                    break
                 }
-                break
+                val parent = current.parent
+                current.recycle()
+                target = parent
+                hops++
             }
-            target = target.parent
-            hops++
+            val r = Rect()
+            node.getBoundsInScreen(r)
+            return if (long) longPress(s, r.centerX(), r.centerY(), null)
+            else tap(s, r.centerX(), r.centerY())
+        } finally {
+            target?.recycle()
+            node.recycle()
         }
-        // cadangan: gestur di tengah elemen
-        val r = Rect()
-        node.getBoundsInScreen(r)
-        return if (long) longPress(s, r.centerX(), r.centerY(), null) else tap(s, r.centerX(), r.centerY())
     }
 
     fun submitText(s: AccessibilityService): ToolOutput {

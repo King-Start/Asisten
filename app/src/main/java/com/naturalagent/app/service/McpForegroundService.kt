@@ -44,6 +44,10 @@ class McpForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!McpConfig(this).enabled) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         ServiceCompat.startForeground(
             this,
             NOTIF_ID,
@@ -51,7 +55,9 @@ class McpForegroundService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         )
         startServer()
-        return START_NOT_STICKY
+        // Android may recreate the process after reclaiming memory; startServer re-reads
+        // the saved port/LAN setting and still requires the user's switch to remain enabled.
+        return START_STICKY
     }
 
     private fun startServer() {

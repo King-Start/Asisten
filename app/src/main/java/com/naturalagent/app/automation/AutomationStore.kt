@@ -14,17 +14,23 @@ object AutomationStore {
 
     fun get(context: Context, id: String): Automation? = all(context).firstOrNull { it.id == id }
 
-    fun save(context: Context, automation: Automation) = synchronized(lock) {
-        val list = read(context)
-        val idx = list.indexOfFirst { it.id == automation.id }
-        if (idx >= 0) list[idx] = automation else list.add(automation)
-        write(context, list)
+    fun save(context: Context, automation: Automation) {
+        synchronized(lock) {
+            val list = read(context)
+            val idx = list.indexOfFirst { it.id == automation.id }
+            if (idx >= 0) list[idx] = automation else list.add(automation)
+            write(context, list)
+        }
+        AutomationShortcuts.sync(context)
     }
 
-    fun delete(context: Context, id: String) = synchronized(lock) {
-        val list = read(context)
-        list.removeAll { it.id == id }
-        write(context, list)
+    fun delete(context: Context, id: String) {
+        synchronized(lock) {
+            val list = read(context)
+            list.removeAll { it.id == id }
+            write(context, list)
+        }
+        AutomationShortcuts.sync(context)
     }
 
     fun setEnabled(context: Context, id: String, enabled: Boolean) = synchronized(lock) {

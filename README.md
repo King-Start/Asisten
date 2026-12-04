@@ -1,5 +1,15 @@
 # agentku
 
+## Implementasi NaturalAgent v2
+
+- Runner tugas memakai polling ber-timeout; klik label juga mencari `contentDescription` (termasuk tombol ikon), lalu dapat memakai pasangan koordinat fallback opsional.
+- Jika perangkat terkunci PIN/pola/sandi, runner memberi notifikasi. Ketuk notifikasi untuk meminta Android menampilkan UI autentikasi sistem; pengguna tetap memasukkan PIN/pola sendiri. Runner menunggu maksimal 5 menit dan melanjutkan setelah Android mengonfirmasi layar terbuka. NaturalAgent tidak membaca, menyimpan, atau mengetik PIN/pola.
+- Berbagi media menyalin berkas ke cache privat dan membagikan URI `content://` melalui AndroidX `FileProvider` dengan izin baca eksplisit. Caption otomatis disalin ke clipboard dan disertakan dalam intent share.
+- Tool MCP `analyze_screen_with_ai` mengirim pohon aksesibilitas yang disamarkan untuk field sandi ke penyedia AI yang dikonfigurasi, lalu mengembalikan rekomendasi satu langkah tanpa menjalankannya.
+- Server MCP berjalan sebagai foreground service selama sakelar server aktif; service dapat dipulihkan Android setelah proses dihentikan. Akses dari perangkat lain memerlukan mode LAN, Wi-Fi yang sama, dan bearer token.
+- Beranda dan daftar tugas dirapikan menjadi navigasi berbasis teks, tanpa kartu kaku atau lencana gambar/emoji.
+- Setiap otomasi tersimpan diterbitkan sebagai Android dynamic shortcut. Launcher yang kompatibel dapat menjalankannya; integrasi Google Assistant/Gemini bergantung pada ketersediaan dan konfigurasi Google di bawah.
+
 Klon clean-room dari **zerotap agent v3.1.0** — aplikasi pendamping yang memberi
 kemampuan kontrol perangkat Android (baca layar, tap, swipe, ketik, navigasi)
 lewat Accessibility Service, plus MCP server HTTP lokal. Semua kode ditulis baru
@@ -103,6 +113,24 @@ gradle assembleDebug
 3. Android 13+: jika sakelar terkunci, buka *Info aplikasi → menu ⋮ →
    Izinkan pengaturan terbatas*, lalu coba lagi.
 4. Kembali ke aplikasi: status harus **Aktif**, lalu coba *Baca layar sekarang*.
+
+## Menjalankan tugas dengan suara (Assistant/Gemini)
+
+NaturalAgent menyinkronkan nama tugas tersimpan sebagai Android dynamic shortcuts. Untuk mencoba:
+
+1. Simpan tugas dengan nama yang mudah dikenali, misalnya “Posting pagi”. Buka **Pengaturan → Server MCP** hanya jika Anda juga memerlukan kontrol melalui jaringan; server MCP tidak diperlukan untuk shortcut suara.
+2. Pastikan aplikasi Google/Assistant dan layanan suara di perangkat diperbarui. Aktifkan Voice Match/“Hey Google” di setelan Assistant, dan izinkan Assistant menampilkan atau menggunakan shortcut aplikasi bila opsi itu tersedia pada perangkat/akun.
+3. Coba minta Assistant mencari atau menjalankan shortcut NaturalAgent dengan nama tugas tersebut. Frasa yang dipahami berbeda menurut bahasa, versi Assistant, akun, dan perangkat. Gemini dapat merutekan permintaan ke Assistant hanya pada konfigurasi yang mendukungnya.
+4. Jika shortcut tidak muncul atau Assistant tidak mengenalinya, integrasi ini belum menjamin pemenuhan suara Google. Distribusi App Actions produksi memerlukan konfigurasi Google (capability/fulfillment, pengujian/preview, dan publikasi yang memenuhi persyaratan Google Play); dynamic shortcut lokal saja tidak mendaftarkan NaturalAgent secara otomatis sebagai aplikasi App Actions.
+
+Shortcut hanya membawa ID tugas internal yang sudah disimpan; tidak menerima langkah, penerima, URL, atau perintah bebas dari intent luar. Pemanggilan suara tetap dapat menampilkan aktivitas singkat. Ini bukan hotword/mikrofon yang selalu mendengarkan dan bukan jaminan eksekusi tersembunyi di latar. Jika perangkat terkunci, ketuk notifikasi tugas untuk meminta UI autentikasi resmi Android; setelah dibuka manual, tugas menunggu dan melanjutkan maksimal dalam 5 menit. PIN/pola tidak pernah ditangani aplikasi. Accessibility Service harus aktif. Jangan gunakan pemicu suara untuk tugas publik/irreversibel tanpa mempertimbangkan risiko salah dengar.
+
+## Keamanan berbagi media, AI, dan MCP
+
+- Berkas media dibaca melalui URI sumber lalu disalin ke cache privat sebelum dibagikan. Berkas cache lama dibersihkan saat share berikutnya. Penerima hanya mendapat izin baca pada URI yang dibagikan.
+- Caption disalin ke clipboard sistem agar dapat ditempel jika aplikasi tujuan tidak mengisinya dari intent. Aplikasi lain dan sistem dapat membaca clipboard sesuai perilaku Android.
+- `analyze_screen_with_ai` mengirim teks layar yang terlihat ke provider dan API key yang dipilih pengguna. Nilai pada field sandi disamarkan; informasi lain di layar dapat berisi data privat. Jangan memanggilnya pada layar sensitif.
+- Server MCP dinyalakan manual melalui **Pengaturan → Server MCP** dan memakai token bearer acak. Mode LAN memungkinkan klien di jaringan Wi-Fi yang sama mengendalikan perangkat; endpoint HTTP tidak mengenkripsi lalu lintas. Jangan bagikan token/alamat pada jaringan tidak tepercaya. Gunakan loopback bila hanya klien di ponsel yang mengakses.
 
 ## Struktur
 

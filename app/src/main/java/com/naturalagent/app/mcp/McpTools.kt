@@ -11,6 +11,7 @@ import com.naturalagent.app.core.DeviceCapabilities
 import com.naturalagent.app.core.DeviceSettings
 import com.naturalagent.app.core.ScreenReader
 import com.naturalagent.app.core.ToolOutput
+import com.naturalagent.app.agent.ScreenAiBridge
 import com.naturalagent.app.service.AgentAccessibilityService
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +56,16 @@ class McpTools(private val context: Context, private val config: McpConfig) {
             val s = requireReady()
             val depth = a.optIntOrNull("depth")?.coerceIn(1, 500) ?: config.depth
             ToolOutput.ok(ScreenReader.captureTree(s, depth).toString())
+        },
+        Tool(
+            "analyze_screen_with_ai",
+            "Send the current redacted accessibility tree and a goal to the AI provider configured in NaturalAgent. " +
+                "Returns one suggested next action only; it does not execute the suggestion. Visible screen text is sent to that provider.",
+            schema("goal" to str("What the user is trying to do on the current screen."), required = listOf("goal")),
+            false
+        ) { a ->
+            requireReady()
+            ScreenAiBridge.decide(context, a.reqString("goal"))
         },
         Tool(
             "tap",
@@ -266,39 +277,43 @@ class McpTools(private val context: Context, private val config: McpConfig) {
             try {
                 val results = JSONArray()
                 val stack = java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
-                stack.addLast(root)
+                stack.addLast(android.view.accessibility.AccessibilityNodeInfo.obtain(root))
                 var visited = 0
                 val r = android.graphics.Rect()
                 while (stack.isNotEmpty() && visited < 3000) {
                     val n = stack.removeLast()
-                    visited++
-                    val className = n.className?.toString().orEmpty()
-                    val inputType = n.inputType
-                    val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
-                    val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
-                    val isPasswordField = cls == android.text.InputType.TYPE_CLASS_TEXT &&
-                        (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
-                    val isPinField = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
-                        variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                    val isEditable = n.isEditable && n.isVisibleToUser && n.isEnabled
-                    val isSensitive = n.isPassword || isPasswordField || isPinField
-                    if (isEditable && (isSensitive || className.contains("EditText", ignoreCase = true))) {
-                        n.getBoundsInScreen(r)
-                        results.put(org.json.JSONObject()
-                            .put("class", className)
-                            .put("text", n.text?.toString().orEmpty())
-                            .put("contentDescription", n.contentDescription?.toString().orEmpty())
-                            .put("isPassword", n.isPassword)
-                            .put("isPinField", isPinField)
-                            .put("isPasswordField", isPasswordField)
-                            .put("bounds", org.json.JSONObject()
-                                .put("left", r.left).put("top", r.top).put("right", r.right).put("bottom", r.bottom)
-                                .put("centerX", r.centerX()).put("centerY", r.centerY())))
-                    }
-                    for (i in 0 until n.childCount) {
-                        n.getChild(i)?.let { stack.addLast(it) }
+                    try {
+                        visited++
+                        val className = n.className?.toString().orEmpty()
+                        val inputType = n.inputType
+                        val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+                        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+                        val isPasswordField = cls == android.text.InputType.TYPE_CLASS_TEXT &&
+                            (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                                variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                                variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+                        val isPinField = cls == android.text.InputType.TYPE_CLASS_NUMBER &&
+                            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                        val isEditable = n.isEditable && n.isVisibleToUser && n.isEnabled
+                        val isSensitive = n.isPassword || isPasswordField || isPinField
+                        if (isEditable && (isSensitive || className.contains("EditText", ignoreCase = true))) {
+                            n.getBoundsInScreen(r)
+                            results.put(org.json.JSONObject()
+                                .put("class", className)
+                                .put("text", "[REDACTED]")
+                                .put("masked", true)
+                                .put("isPassword", n.isPassword)
+                                .put("isPinField", isPinField)
+                                .put("isPasswordField", isPasswordField)
+                                .put("bounds", org.json.JSONObject()
+                                    .put("left", r.left).put("top", r.top).put("right", r.right).put("bottom", r.bottom)
+                                    .put("centerX", r.centerX()).put("centerY", r.centerY())))
+                        }
+                        for (i in 0 until n.childCount) {
+                            n.getChild(i)?.let { stack.addLast(it) }
+                        }
+                    } finally {
+                        n.recycle()
                     }
                 }
                 val out = org.json.JSONObject()
@@ -306,6 +321,7 @@ class McpTools(private val context: Context, private val config: McpConfig) {
                     .put("fields", results)
                 ToolOutput.ok(out.toString())
             } finally {
+                while (stack.isNotEmpty()) runCatching { stack.removeLast().recycle() }
                 root.recycle()
             }
         },

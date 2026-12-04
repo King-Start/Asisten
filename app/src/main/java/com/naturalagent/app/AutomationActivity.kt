@@ -16,6 +16,7 @@ import com.naturalagent.app.ui.GlowSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,15 +28,14 @@ import androidx.compose.ui.unit.dp
 import com.naturalagent.app.automation.Automation
 import com.naturalagent.app.automation.AutomationRunner
 import com.naturalagent.app.automation.AutomationScheduler
+import com.naturalagent.app.automation.AutomationShortcuts
 import com.naturalagent.app.automation.AutomationStore
 import com.naturalagent.app.automation.InstalledApps
 import com.naturalagent.app.automation.JobTemplates
-import com.naturalagent.app.ui.AppCard
-import com.naturalagent.app.ui.EmojiBadge
-import com.naturalagent.app.ui.Pill
+import com.naturalagent.app.ui.DividerLine
+import com.naturalagent.app.ui.NavRow
 import com.naturalagent.app.ui.PrimaryButton
 import com.naturalagent.app.ui.ScreenScaffold
-import com.naturalagent.app.ui.SecondaryButton
 import com.naturalagent.app.ui.SectionLabel
 import com.naturalagent.app.ui.theme.AgentkuTheme
 import com.naturalagent.app.ui.theme.Danger
@@ -81,6 +81,8 @@ private fun TasksRoot(onExit: () -> Unit) {
     val context = LocalContext.current
     var screen by remember { mutableStateOf<TaskScreen>(TaskScreen.Home) }
     var automations by remember { mutableStateOf(AutomationStore.all(context)) }
+
+    LaunchedEffect(Unit) { AutomationShortcuts.sync(context) }
 
     fun reload() {
         automations = AutomationStore.all(context)
@@ -156,32 +158,25 @@ private fun TasksRoot(onExit: () -> Unit) {
 @Composable
 private fun ChooserScreen(onBack: () -> Unit, onPick: (String) -> Unit, onAutoReply: () -> Unit) {
     ScreenScaffold("Tugas baru", "Pilih jenis tugasnya", onBack = onBack) {
-        ChoiceCard("💬", "Kirim pesan", "Ke nomor atau nama chat di WhatsApp, Telegram, TikTok, Instagram, dan lainnya") {
+        ChoiceRow("Kirim pesan", "Ke chat di WhatsApp, Telegram, TikTok, Instagram, dan lainnya") {
             onPick(JobTemplates.KIND_MESSAGE)
         }
-        ChoiceCard("📣", "Posting", "Bagikan foto, video, atau teks ke TikTok, Instagram, Facebook, X, dan lainnya") {
+        DividerLine()
+        ChoiceRow("Posting", "Bagikan foto, video, atau teks ke TikTok, Instagram, Facebook, X, dan lainnya") {
             onPick(JobTemplates.KIND_POST)
         }
-        ChoiceCard("⚙️", "Kustom", "Susun langkah sendiri: buka aplikasi, klik, ketik, cari & salin teks, atur volume, dll") {
+        DividerLine()
+        ChoiceRow("Kustom", "Susun langkah: buka aplikasi, klik, ketik, salin teks, atur volume, dan lainnya") {
             onPick("custom")
         }
         SectionLabel("Bukan terjadwal")
-        ChoiceCard("🤖", "Auto-balas", "Balas pesan masuk otomatis tanpa AI, berdasarkan aturan pengirim, kata kunci, dan waktu", onAutoReply)
+        ChoiceRow("Auto-balas", "Balas notifikasi masuk berdasarkan pengirim, kata kunci, dan waktu", onAutoReply)
     }
 }
 
 @Composable
-private fun ChoiceCard(emoji: String, title: String, subtitle: String, onClick: () -> Unit) {
-    AppCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            EmojiBadge(emoji)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-            }
-        }
-    }
-}
+private fun ChoiceRow(title: String, subtitle: String, onClick: () -> Unit) =
+    NavRow(title, subtitle, onClick = onClick)
 
 @Composable
 private fun HomeList(
@@ -198,26 +193,25 @@ private fun HomeList(
         PrimaryButton("＋ Buat tugas", onClick = onNew)
 
         if (automations.isEmpty()) {
-            AppCard {
-                Text(
-                    "Belum ada tugas. Contoh: kirim pesan selamat pagi ke seseorang setiap hari jam 06.30, " +
-                        "atau posting video ke TikTok tiap malam.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted
-                )
-            }
+            Text(
+                "Belum ada tugas. Mulai dengan mengatur waktu kirim pesan atau posting yang Anda inginkan.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextMuted
+            )
         }
 
-        automations.forEach { a ->
+        automations.forEachIndexed { index, a ->
             val next = if (a.enabled) AutomationScheduler.nextTrigger(a) else null
             val appName = a.config["package"]?.takeIf { it.isNotBlank() }?.let { InstalledApps.label(context, it) }
-            AppCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    EmojiBadge(kindEmoji(a.kind))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(a.name.ifBlank { "(tanpa nama)" }, style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -238,39 +232,36 @@ private fun HomeList(
                 }
                 if (a.lastRunAt > 0) {
                     val ok = a.lastStatus == "Selesai"
-                    Pill(
+                    Text(
                         SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID")).format(Date(a.lastRunAt)) +
                             " — " + a.lastStatus,
-                        if (ok) Success else Danger
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ok) Success else Danger
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onRun(a) }) { Text("Jalankan") }
+                    TextButton(onClick = { onRun(a) }) { Text("Jalankan", color = Success) }
                     TextButton(onClick = { onEdit(a) }) { Text("Ubah") }
                     TextButton(onClick = { onDelete(a) }) { Text("Hapus", color = Danger) }
                 }
             }
+            if (index < automations.lastIndex) DividerLine()
         }
 
         SectionLabel("Agar jadwal andal")
-        AppCard {
-            Text(
-                "• Layanan aksesibilitas harus tetap aktif.\n" +
-                    "• Kunci layar harus \"Tidak ada\" atau \"Geser\"; PIN/pola tidak bisa dibuka otomatis.\n" +
-                    "• Izinkan tampil di atas aplikasi lain, keluarkan agentku dari penghemat baterai, " +
-                    "dan aktifkan Mulai otomatis di pengaturan HP.\n" +
-                    "• HP yang benar-benar mati tidak bisa dihidupkan oleh aplikasi.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+        Text(
+            "Aksesibilitas harus aktif. PIN/pola tidak dapat dilewati; HP yang mati tidak bisa dinyalakan aplikasi. " +
+                "Untuk jadwal andal, kecualikan NaturalAgent dari pembatasan baterai perangkat.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMuted
+        )
+        TextButton(onClick = {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
             )
-            SecondaryButton("Izin tampil di atas aplikasi lain", onClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                )
-            })
-            SecondaryButton("Pengaturan penghemat baterai", onClick = {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            })
-        }
+        }) { Text("Izin tampil di atas aplikasi lain") }
+        TextButton(onClick = {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }) { Text("Pengaturan penghemat baterai") }
     }
 }

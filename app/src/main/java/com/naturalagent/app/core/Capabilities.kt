@@ -33,7 +33,8 @@ object Capabilities {
     val accessibilityTools = listOf(
         "get_device_status", "get_screen_state", "tap", "long_press", "swipe", "click_text",
         "type_text", "press", "scroll", "launch_app", "click_node", "long_click_node",
-        "submit_text", "await_screen_change", "take_screenshot", "list_apps", "detect_pin_password"
+        "submit_text", "await_screen_change", "take_screenshot", "list_apps", "detect_pin_password",
+        "analyze_screen_with_ai"
     )
 
     val groups = listOf(
@@ -68,6 +69,7 @@ object Capabilities {
         "take_screenshot" to "Ambil tangkapan layar (JPEG)",
         "list_apps" to "Daftar aplikasi yang bisa dibuka",
         "detect_pin_password" to "Deteksi kolom PIN atau sandi di layar",
+        "analyze_screen_with_ai" to "Kirim pohon layar ke AI untuk saran langkah berikutnya",
         "volume_get" to "Baca volume semua aliran suara",
         "volume_set" to "Atur volume satu aliran suara",
         "ringer_mode_set" to "Atur mode dering: normal, getar, senyap",
